@@ -33,6 +33,7 @@ written.
 import io
 import os
 import zipfile
+from typing import Optional
 from collections.abc import Iterable
 
 import numpy as np
@@ -111,7 +112,7 @@ def _download_contact_workbooks():
 
 
 def _load_workbooks_bytes(
-        contact_path: str | None):
+        contact_path: Optional[str]):
     """
     Return one explicit workbook or, by default, all downloaded workbooks.
 
@@ -128,7 +129,7 @@ def _load_workbooks_bytes(
 
 
 def list_available_contact_countries(
-        contact_path: str | None = None):
+        contact_path: Optional[str] = None):
     """
     List all country names available in the contact matrix workbooks.
 
@@ -219,9 +220,9 @@ def _extract_contact_matrix(df: pd.DataFrame, country: str):
 
 def load_contact_matrix(
         country: str,
-        contact_path: str | None = None,
+        contact_path: Optional[str] = None,
         reduce_to_rki_groups: bool = True,
-        population: Iterable[float] | None = None):
+        population: Optional[Iterable[float]] = None):
     """
     Load the all-locations contact matrix for the given country. If
     ``contact_path`` is not provided, the function downloads the

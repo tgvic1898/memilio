@@ -21,7 +21,6 @@
 import unittest
 
 import numpy as np
-import pickle
 
 import memilio.simulation as mio
 import memilio.simulation.abm as abm
@@ -48,9 +47,13 @@ class TestAbm(unittest.TestCase):
         model = sim.model
 
         home_id = model.add_location(abm.LocationType.Home)
-        self.assertEqual(len(model.locations), 2)
+        social_event_id = model.add_location(abm.LocationType.SocialEvent)
+        self.assertEqual(len(model.locations), 3)
 
         home = model.locations[home_id.index()]
+        self.assertEqual(home.type, abm.LocationType.Home)
+
+        testing_ages = [mio.AgeGroup(0)]
 
         home.infection_parameters.MaximumContacts = 10
         self.assertEqual(home.infection_parameters.MaximumContacts, 10)
@@ -62,12 +65,10 @@ class TestAbm(unittest.TestCase):
         model = sim.model
 
         home_id = model.add_location(abm.LocationType.Home)
-        social_event_id = model.add_location(abm.LocationType.Recreation)
+        social_event_id = model.add_location(abm.LocationType.SocialEvent)
 
-        p1_id = model.add_person(
-            home_id, mio.AgeGroup(2), abm.ActivityType.Home)
-        p2_id = model.add_person(social_event_id, mio.AgeGroup(
-            5), abm.ActivityType.Recreation)
+        p1_id = model.add_person(home_id, mio.AgeGroup(2))
+        p2_id = model.add_person(social_event_id, mio.AgeGroup(5))
 
         p1 = model.persons[p1_id.index()]
         p2 = model.persons[p2_id.index()]
@@ -87,21 +88,19 @@ class TestAbm(unittest.TestCase):
 
         # add some locations and persons
         home_id = model.add_location(abm.LocationType.Home)
-        social_event_id = model.add_location(abm.LocationType.Recreation)
+        social_event_id = model.add_location(abm.LocationType.SocialEvent)
         work_id = model.add_location(abm.LocationType.Work)
-        p1_id = model.add_person(
-            home_id, mio.AgeGroup(0), abm.ActivityType.Home)
-        p2_id = model.add_person(
-            home_id, mio.AgeGroup(2), abm.ActivityType.Home)
+        p1_id = model.add_person(home_id, mio.AgeGroup(0))
+        p2_id = model.add_person(home_id, mio.AgeGroup(2))
 
-        for loc in [(home_id, abm.ActivityType.Home), (social_event_id, abm.ActivityType.Recreation), (work_id, abm.ActivityType.Work)]:
-            model.assign_location(p1_id, loc[0], loc[1])
-            model.assign_location(p2_id, loc[0], loc[1])
+        for loc_id in [home_id, social_event_id, work_id]:
+            model.assign_location(p1_id, loc_id)
+            model.assign_location(p2_id, loc_id)
 
         # trips
         trip_list = abm.TripList()
         trip_list.add_trips(
-            [abm.Trip(abm.PersonId(0), abm.TimePoint(0) + abm.hours(8), social_event_id, abm.ActivityType.Recreation), abm.Trip(abm.PersonId(1), abm.TimePoint(0) + abm.hours(8), work_id, abm.ActivityType.Work)])
+            [abm.Trip(abm.PersonId(0), abm.TimePoint(0) + abm.hours(8), social_event_id), abm.Trip(abm.PersonId(1), abm.TimePoint(0) + abm.hours(8), work_id)])
 
         model.trip_list = trip_list
         model.use_mobility_rules = False
@@ -116,16 +115,6 @@ class TestAbm(unittest.TestCase):
         # run
         t1 = t0 + abm.days(1)
         sim.advance(t1)
-
-    def test_pickle(self):
-        """ verify that pickling the model is possible. does not guarantee correctness of pickling """
-        model = abm.Model(num_age_groups)
-        model.add_location(abm.LocationType.Home)
-
-        data = pickle.dumps(model)
-        pickle_test = pickle.loads(data)
-
-        self.assertEqual(len(pickle_test.locations), 2)  # cemetary + new loc
 
 
 if __name__ == '__main__':

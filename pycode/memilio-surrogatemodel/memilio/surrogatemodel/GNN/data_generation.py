@@ -1,7 +1,7 @@
 #############################################################################
 # Copyright (C) 2020-2025 MEmilio
 #
-# Authors: Agatha Schmidt, Henrik Zunker
+# Authors: Agatha Schmidt, Henrik Zunker, Timur Gareev
 #
 # Contact: Martin J. Kuehn <Martin.Kuehn@DLR.de>
 #
@@ -254,6 +254,8 @@ def _initialize_compartments_for_node(
         model, factors, num_groups, within_group_variation):
     """Initializes epidemic compartments using shared base factors.
 
+    All factors are shares of the total population of the age group.
+
     :param model: Model instance for the specific node.
     :param factors: Compartment factors obtained from get_compartment_factors.
     :param num_groups: Number of age groups.
@@ -271,14 +273,14 @@ def _initialize_compartments_for_node(
         infected_symptoms = total_population * \
             factors["infected"] * _variation()
 
-        exposed = infected_symptoms * factors["exposed"] * _variation()
-        infected_no_symptoms = infected_symptoms * \
+        exposed = total_population * factors["exposed"] * _variation()
+        infected_no_symptoms = total_population * \
             factors["infected_no_symptoms"] * _variation()
-        infected_severe = infected_symptoms * \
+        infected_severe = total_population * \
             factors["hospitalized"] * _variation()
-        infected_critical = infected_severe * \
+        infected_critical = total_population * \
             factors["critical"] * _variation()
-        dead = infected_critical * factors["dead"] * _variation()
+        dead = total_population * factors["dead"] * _variation()
         recovered = total_population * factors["recovered"] * _variation()
 
         model.populations[age_group, Index_InfectionState(
@@ -418,15 +420,34 @@ def run_secir_groups_simulation(
     return dataset_entry, damped_matrices, damping_coefficients, runtime
 
 
+def generate_mobility_matrix(W, sigma):
+    """Generates a stochastically perturbed mobility matrix.
+
+    Every entry is scaled independently, W_gen_ij = (1 + eps_ij) * W_ij with
+    eps_ij ~ N(0, sigma^2) clipped to [-0.3, 0.3]. Zero entries remain zero.
+
+    :param W: Reference mobility matrix of shape [num_nodes, num_nodes].
+    :param sigma: Standard deviation of the relative perturbation.
+    :returns: Perturbed mobility matrix of the same shape.
+
+    """
+    epsilon = np.random.normal(loc=0.0, scale=sigma, size=W.shape)
+    epsilon = np.clip(epsilon, -0.3, 0.3)
+
+    return (1.0 + epsilon) * W
+
+
 def generate_data(num_runs, data_dir, output_path, input_width, label_width,
                   start_date, end_date, save_data=True, transform=True,
                   damping_method="classic", max_number_damping=3,
                   mobility_file="commuter_mobility.txt",
                   num_groups=DEFAULT_NUM_AGE_GROUPS,
-                  within_group_variation=True):
+                  within_group_variation=True, sample=1, mobility_sigma=0.15):
     """Generates training dataset for GNN surrogate model.
 
-    Runs num_runs-ODE SECIR simulations with random initial conditions and damping patterns to create a training dataset.
+    Runs num_runs-ODE SECIR simulations with random initial conditions, damping patterns, and perturbed mobility
+    matrices to create a training dataset. The matrices are saved as mobility_nr_{run}.txt, where run is the first
+    simulation run that uses the matrix.
     If save_data=True, saves a pickle file named:
     'GNN_data_{label_width}days_{max_number_damping}dampings_{damping_method}{num_runs}.pickle'
 
@@ -444,6 +465,8 @@ def generate_data(num_runs, data_dir, output_path, input_width, label_width,
     :param mobility_file: Filename of mobility file (in data_dir/Germany/mobility/).
     :param num_groups: Number of age groups (default: 6).
     :param within_group_variation: Whether to apply random variation per spatial unit/age group when initializing compartments.
+    :param sample: Number of consecutive simulation runs that share one perturbed mobility matrix.
+    :param mobility_sigma: Standard deviation of the relative perturbation of the mobility matrix.
     :returns: Dictionary with keys: "inputs" ([num_runs, input_width, num_nodes, features]), 
               "labels" ([num_runs, label_width, num_nodes, features]), 
               "contact_matrix" (List of damped contact matrices), "damping_days" (List of damping day arrays), 
@@ -472,6 +495,15 @@ def generate_data(num_runs, data_dir, output_path, input_width, label_width,
     if not os.path.exists(mobility_path):
         raise FileNotFoundError(f"Mobility file not found: {mobility_path}")
 
+    # Reference mobility matrix, which is perturbed for the simulation runs
+    mobility_reference = np.loadtxt(mobility_path)
+
+    # Every call saves its matrices in a new directory, so the matrices of
+    # existing datasets are never overwritten
+    mobility_dir_gen = os.path.join(
+        data_dir, "Germany", time.strftime("gen_mobility_%Y%m%d_%H%M%S"))
+    os.makedirs(mobility_dir_gen, exist_ok=True)
+
     print(f"\nGenerating {num_runs} simulation runs...")
     bar = Bar(
         'Progress', max=num_runs,
@@ -479,7 +511,7 @@ def generate_data(num_runs, data_dir, output_path, input_width, label_width,
 
     runtimes = []
 
-    for _ in range(num_runs):
+    for run in range(num_runs):
         # Generate random damping pattern
         if max_number_damping > 0:
             damping_days, damping_factors = dampings.generate_dampings(
@@ -493,11 +525,18 @@ def generate_data(num_runs, data_dir, output_path, input_width, label_width,
             damping_days = []
             damping_factors = []
 
+        # Generate a new mobility matrix every `sample` runs
+        if run % sample == 0:
+            mobility_path_gen = os.path.join(
+                mobility_dir_gen, f"mobility_nr_{run}.txt")
+            np.savetxt(mobility_path_gen, generate_mobility_matrix(
+                mobility_reference, mobility_sigma))
+
         # Run simulation
         # Create a new graph for each run to prevent damping accumulation across runs.
         # Cannot use deepcopy as ModelGraph objects are not picklable for now.
         graph = get_graph(num_groups, data_dir,
-                          mobility_path, start_date, end_date)
+                          mobility_path_gen, start_date, end_date)
 
         simulation_result, damped_mats, damping_coeffs, runtime = run_secir_groups_simulation(
             total_days, damping_days, damping_factors, graph,
@@ -529,6 +568,7 @@ def generate_data(num_runs, data_dir, output_path, input_width, label_width,
     print(f"  Average runtime: {np.mean(runtimes):.3f}s")
     print(f"  Median runtime: {np.median(runtimes):.3f}s")
     print(f"  Total time: {np.sum(runtimes):.1f}s")
+    print(f"\nMobility matrices saved to: {mobility_dir_gen}")
 
     # Save dataset if requested
     if save_data:
@@ -617,7 +657,9 @@ def main():
             end_date=end_date,
             save_data=True,
             damping_method="active",
-            max_number_damping=max_dampings
+            max_number_damping=max_dampings,
+            sample=5,
+            mobility_sigma=0.15
         )
 
     print(f"\n{'='*70}")
