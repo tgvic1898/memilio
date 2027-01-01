@@ -1,4 +1,5 @@
-"""GCN baseline for the fixed, undirected district graph (sec. 4).
+"""GCN baseline for the fixed, undirected district graph
+(thesis, section 4 "Graph Convolutions").
 
 W is the already filtered reference mobility matrix or its binary support.
 Filtering precedes symmetrization. Dependencies: torch and torch_geometric.
@@ -21,7 +22,7 @@ def commuter_to_gcn_edges(W):
     if not torch.isfinite(W).all() or (W < 0).any():
         raise ValueError("W must contain finite, nonnegative commuter flows")
 
-    # Eq. 2.: one undirected edge if either flow is positive.
+    # Adjacency matrix A of the thesis: one undirected edge if either flow is positive.
     A = (W > 0) | (W.T > 0)
     A.fill_diagonal_(False)
 
@@ -29,7 +30,7 @@ def commuter_to_gcn_edges(W):
     edge_index = A.nonzero(as_tuple=False).T.contiguous().long()
     n_edges = edge_index.shape[1] // 2
 
-    # Eq. 4. sec.: Graph Convolutions. compute D_tilde^(-1/2) (A + I) D_tilde^(-1/2) once.
+    # Renormalization trick: compute D_tilde^(-1/2) (A + I) D_tilde^(-1/2) once.
     # D_tilde contains the degrees of A + I, including one loop per district.
     edge_index, edge_weight = gcn_norm(
         edge_index,
@@ -45,7 +46,7 @@ def commuter_to_gcn_edges(W):
 class GCNBaseline(nn.Module):
     """Two GCN layers and a node-wise linear readout.
 
-    Defaults match eq. 4., and the corresponding table for the 90-day run.
+    Defaults match the configuration table of the thesis for the 90-day run.
     The input features contain 5*48 states, 3*6*6 contact entries, 3 change
     days and 3 reduction factors. All samples share the same graph.
     """
@@ -75,8 +76,8 @@ class GCNBaseline(nn.Module):
         self.out_features = int(out_features)
         self.dropout = float(dropout)
 
-        # Eq. from section 4. plus the PyG biases counted in the corresponding table. Both layers
-        # reuse the normalized weights and self-loops from eq. 4.
+        # Two GCN layers plus the PyG biases, which the parameter number of the thesis
+        # includes. Both layers reuse the normalized weights with the self-loops.
         self.conv1 = GCNConv(
             self.in_channels, hidden_dim, normalize=False, add_self_loops=False
         )

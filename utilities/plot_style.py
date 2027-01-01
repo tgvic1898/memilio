@@ -41,7 +41,7 @@ MARKERS = ["o", "s", "^", "D", "v"]
 
 # Same colour and line style for a model in every figure
 MODEL_STYLES = {
-    # baselines without training (mem_sim_final.ipynb)
+    # baselines without training (mem_sim.ipynb)
     "Naive baseline": {"color": INK, "linestyle": (0, (1, 1))},
     "Arithmetic training mean": {"color": GREY, "linestyle": (0, (5, 2))},
     "Last input day": {"color": VIOLET, "linestyle": "-"},

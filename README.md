@@ -43,6 +43,7 @@ This repository is a fork of MEmilio. The code of the thesis is in these files:
 | `utilities/` | split, normalization, mobility filter, evaluation and plot style |
 | `run_extra_trainings.py`, `run_review.sh` | optional further trainings and experiments |
 | `pycode/examples/plot/python_codes_skalierung.py` | maps of the compartments in all districts |
+| `tools/vg2500_12-31.utm32s.shape/` | district boundaries (BKG, VG2500) for the maps |
 
 ## Data
 
@@ -54,7 +55,6 @@ The following data are not part of the repository and have to be placed in these
 | `data/Germany/mobility/commuter_mobility.txt` | unperturbed commuter matrix |
 | `data/Germany/gen_mobility_new_dataset_3/` | perturbed commuter matrices |
 | `generated_data_mobility_3/` | dataset with the simulations |
-| `tools/vg2500_12-31.utm32s.shape/` | district boundaries (BKG, VG2500) for the maps |
 
 `python data_gen.py` generates a new dataset from the first two entries and prints where it is saved.
 Rename the two new folders as in the table before running the notebooks. The dataset of the thesis was

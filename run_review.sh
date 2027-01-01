@@ -8,7 +8,7 @@ case "${1:-}" in
     done ;;
   counterfactual) python -u review_experiments.py counterfactual ;;
   training)
-    for v in no_npi no_mobility no_mask daily embedding growth; do
+    for v in no_npi no_mobility no_mask daily growth; do
       if [[ -f "results/review/model_$v.csv" ]]; then
         echo "Already evaluated: $v"
       elif [[ -f "architectures_trained_weights/best_review_${v}_90days.pth" ]]; then

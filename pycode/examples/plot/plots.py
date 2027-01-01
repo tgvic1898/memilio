@@ -131,7 +131,7 @@
 #     population
 # )
 
-# # Nur die relative Spalte für den Plot behalten
+# # Keep only the relative column for the plot
 # df_map = df_map[["ID_County", "Count (rel)"]].copy()
 
 # print(df_map.head())

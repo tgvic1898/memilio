@@ -1,4 +1,5 @@
-"""Modified STAEformer for forecasting epidemic states sec. 4 "Modified STAEformer".
+"""Modified STAEformer for forecasting epidemic states
+(thesis, section 4 "Modified STAEformer").
 
 The notebook appends the NPI parameters to the epidemic states and applies
 log1p to each filtered mobility matrix before calling the model.
@@ -31,7 +32,7 @@ class AttentionBlock(nn.Module):
         self.norm2 = nn.LayerNorm(d_model)
 
     def forward(self, x, attn_mask=None):
-        # Eqs. sec. 4 "Modified STAEFormer": normalize after each residual addition.
+        # Post-normalization: normalize after each residual addition.
         z, _ = self.attention(
             x, x, x,
             attn_mask=attn_mask,
@@ -44,8 +45,8 @@ class AttentionBlock(nn.Module):
 class STAEformer(nn.Module):
     """Two alternating temporal and spatial attention blocks and a linear readout.
 
-    Defaults match  Modified STAEFormer and Table 6 for the 90-day run. Each district
-    contributes 48 epidemic state values on each of five input days.
+    Defaults match the configuration table of the thesis for the 90-day run.
+    Each district contributes 48 epidemic state values on each of five input days.
     The same six NPI parameters apply to every day and district in a sample.
     """
 
@@ -77,7 +78,7 @@ class STAEformer(nn.Module):
         if not 0 <= dropout <= 1:
             raise ValueError("Dropout must be between 0 and 1")
 
-        # Eq. sec. "Modified STAEFormer": 54 + 32 + 48 = 134 channels, or 67 per attention head.
+        # d_model = d_f + d_a + d_mob = 54 + 32 + 48 = 134 channels, or 67 per attention head.
         d_model = input_embedding_dim + adaptive_embedding_dim + mobility_embedding_dim
         if d_model % num_heads:
             raise ValueError("The model dimension must be divisible by the number of heads")
@@ -90,16 +91,16 @@ class STAEformer(nn.Module):
         self.output_dim = output_dim
         self.d_model = d_model
 
-        # Eqs. sec. "Modified STAEFormer": project X_cat = [X_tilde, d1, d2, d3, r1, r2, r3].
+        # Feature embedding E_f: project X_cat = [X_tilde, d1, d2, d3, r1, r2, r3].
         self.input_proj = nn.Linear(input_dim, input_embedding_dim)
 
-        # The adaptive embedding E_a is shared across samples (Fig. sec. 4.).
+        # The adaptive embedding E_a is shared across samples.
         self.adaptive_embedding = nn.Parameter(
             torch.empty(input_steps, num_nodes, adaptive_embedding_dim)
         )
         nn.init.xavier_uniform_(self.adaptive_embedding)
 
-        # Eqs. sec. "Modified STAEFormer": the shared MLP maps each log-transformed
+        # Mobility embedding E_mob: the shared MLP maps each log-transformed
         # outgoing row from 400 to 128 to 48 channels. Zero width disables
         # this branch for the mobility ablation.
         self.mobility_mlp = None
@@ -124,7 +125,7 @@ class STAEformer(nn.Module):
             for _ in range(num_layers)
         ])
 
-        # Eq. "Modified STAEFormer": map 5 * 134 features to 90 * 48 values per district.
+        # Regression layer: map 5 * 134 features to 90 * 48 values per district.
         self.output_proj = nn.Linear(input_steps * d_model, horizon * output_dim)
 
     def forward(self, x, W):
@@ -158,13 +159,13 @@ class STAEformer(nn.Module):
             if not torch.isfinite(W).all() or (W < 0).any():
                 raise ValueError("Transformed commuter flows must be finite and nonnegative")
 
-            # Eq. sec. "Modified STAEFormer": reuse the same district embedding on every input day.
+            # Reuse the same district embedding on every input day.
             E_mob = self.mobility_mlp(W)
             parts.append(E_mob.unsqueeze(1).expand(-1, T, -1, -1))
 
         z = torch.cat(parts, dim=-1)
 
-        # Eqs. sec. "Modified STAEFormer": True masks later days. The diagonal stays visible.
+        # Causal mask M: True masks later days. The diagonal stays visible.
         temporal_mask = None
         if self.causal:
             temporal_mask = torch.triu(
@@ -172,12 +173,12 @@ class STAEformer(nn.Module):
             )
 
         for block in self.st_blocks:
-            # Eqs. sec. "Modified STAEFormer": attend over input days within each district.
+            # Temporal layer: attend over input days within each district.
             z = z.transpose(1, 2).reshape(B * N, T, d)
             z = block["temporal"](z, attn_mask=temporal_mask)
             z = z.reshape(B, N, T, d).transpose(1, 2).contiguous()
 
-            # Eqs. sec. "Modified STAEFormer": attend over all districts on each input day.
+            # Spatial layer: attend over all districts on each input day.
             # Mobility enters through E_mob alone.
             z = z.reshape(B * T, N, d)
             z = block["spatial"](z)

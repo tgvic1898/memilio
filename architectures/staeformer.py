@@ -1,4 +1,5 @@
-"""STAEformer baseline for forecasting epidemic states sec. 4: "STAEFormer".
+"""STAEformer baseline for forecasting epidemic states
+(thesis, section 4 "STAEformer").
 
 The model uses the observed epidemic states and a learned adaptive embedding.
 NPI parameters, mobility matrices and calendar features are omitted.
@@ -31,7 +32,7 @@ class AttentionBlock(nn.Module):
         self.norm2 = nn.LayerNorm(d_model)
 
     def forward(self, x):
-        # Eqs. sec. 4.: normalize after each residual addition.
+        # Post-normalization: normalize after each residual addition.
         z, _ = self.attention(
             x, x, x,
             need_weights=False,
@@ -43,9 +44,9 @@ class AttentionBlock(nn.Module):
 class STAEformer(nn.Module):
     """Two temporal layers, two spatial layers and a node-wise linear layer.
 
-    Defaults match sec.4. "STAEFormer" and the corresponding TAble for the 90-day run. Each district
-    contributes 48 compartment values on each of five input days.
-    All temporal layers precede the spatial layers fig. sec. 4. "STAEFormer".
+    Defaults match the configuration table of the thesis for the 90-day run.
+    Each district contributes 48 compartment values on each of five input days.
+    All temporal layers precede the spatial layers.
     """
 
     def __init__(
@@ -70,7 +71,7 @@ class STAEformer(nn.Module):
         if not 0 <= dropout <= 1:
             raise ValueError("Dropout must be between 0 and 1")
 
-        # Eq. sec.4. : 32 + 32 = 64 channels, or 16 per attention head.
+        # d_model = d_f + d_a = 32 + 32 = 64 channels, or 16 per attention head.
         d_model = input_embedding_dim + adaptive_embedding_dim
         if d_model % num_heads:
             raise ValueError("The model dimension must be divisible by the number of heads")
@@ -81,10 +82,10 @@ class STAEformer(nn.Module):
         self.input_dim = input_dim
         self.d_model = d_model
 
-        # Eq. sec. 4.: project the epidemic states at each day and district.
+        # Feature embedding E_f: project the epidemic states at each day and district.
         self.input_proj = nn.Linear(input_dim, input_embedding_dim)
 
-        # Eq. sec. 4.: each day-district pair has a vector shared across samples.
+        # Adaptive embedding E_a: each day-district pair has a vector shared across samples.
         self.adaptive_embedding = nn.Parameter(
             torch.empty(input_steps, num_nodes, adaptive_embedding_dim)
         )
@@ -100,7 +101,7 @@ class STAEformer(nn.Module):
             for _ in range(num_layers)
         ])
 
-        # Eq. sec. 4 "STAEFormer": map 5 * 64 features to 90 * 48 values per district.
+        # Regression layer: map 5 * 64 features to 90 * 48 values per district.
         self.output_proj = nn.Linear(input_steps * d_model, horizon * input_dim)
 
     def forward(self, x):
@@ -118,24 +119,24 @@ class STAEformer(nn.Module):
         B, T, N, _ = x.shape
         d = self.d_model
 
-        # Eq. sec. 4 "STAEFormer": concatenate the feature and adaptive embeddings.
+        # Concatenate the feature and adaptive embeddings.
         E_f = self.input_proj(x)
         E_a = self.adaptive_embedding.unsqueeze(0).expand(B, -1, -1, -1)
         z = torch.cat((E_f, E_a), dim=-1)
 
-        # Eqs. seq. 4 "STAEFormer": each district attends to all input days.
+        # Temporal layers: each district attends to all input days.
         z = z.transpose(1, 2).reshape(B * N, T, d)
         for layer in self.temporal_blocks:
             z = layer(z)
         z = z.reshape(B, N, T, d).transpose(1, 2).contiguous()
 
-        # Eqs. sec. 4 "STAEFormer": attend over all districts on each input day.
+        # Spatial layers: attend over all districts on each input day.
         z = z.reshape(B * T, N, d)
         for layer in self.spatial_blocks:
             z = layer(z)
         z = z.reshape(B, T, N, d)
 
-        # Eqs. sec. 4 "STAEFormer": flatten the input days per district and
+        # Regression layer: flatten the input days per district and
         # predict all future epidemic states in one forward pass.
         z = z.transpose(1, 2).contiguous().reshape(B, N, T * d)
         y = self.output_proj(z).reshape(B, N, self.horizon, self.input_dim)

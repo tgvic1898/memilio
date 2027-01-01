@@ -1,7 +1,7 @@
 """
 Evaluation of the test predictions, identical for the naive baselines and all architectures.
 
-mem_sim_final.ipynb evaluates the naive baselines with these functions, the architecture
+mem_sim.ipynb evaluates the naive baselines with these functions, the architecture
 notebooks evaluate the trained models. The tables per age group and compartment, district,
 forecast day and sample are computed from the same error sums as the overall metrics.
 

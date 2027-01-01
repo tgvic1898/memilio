@@ -1,5 +1,6 @@
 import os
 import pickle
+import sys
 
 import numpy as np
 import pandas as pd
@@ -7,11 +8,18 @@ import matplotlib.pyplot as plt
 
 import memilio.plot.plotMap as pm
 
+# utilities/ lies in the project directory, from which this script is started
+sys.path.insert(0, os.getcwd())
+from utilities.plot_style import FRAME, use_thesis_style
+
+use_thesis_style()    # plot_map uses the color map and the fonts of the thesis
+
 
 # Map settings
 RELATIVE = True               # False = person counts. True = share of the selected population.
 SCIENTIFIC_NOTATION = True      # One power of ten above each colorbar, or plain numbers if False.
 COLOR_PERCENTILES = (0, 100)     # Use (0, 100) to cover the full range from minimum to maximum.
+# All samples of one call of plot_compartments share one color scale per compartment.
 COLORBAR_DECIMALS = 2           # Minimum decimal places in scientific notation.
 
 
@@ -444,6 +452,43 @@ def scale_relative(
 
 
 # ============================================================
+# Common color range
+# ============================================================
+
+def get_color_range(
+    maps
+):
+    """
+    Color range (vmin, vmax) over all maps of one compartment.
+
+    The range covers COLOR_PERCENTILES of the values of all districts
+    and samples, so equal colors mean equal values on all maps.
+    """
+
+    values = np.concatenate([
+        df_map.iloc[:, 1].to_numpy(dtype=float)
+        for df_map in maps
+    ])
+    finite_values = values[np.isfinite(values)]
+    if not finite_values.size:
+        raise ValueError("The maps contain no finite values.")
+
+    lower, upper = COLOR_PERCENTILES
+    if not 0 <= lower < upper <= 100:
+        raise ValueError("COLOR_PERCENTILES must satisfy 0 <= lower < upper <= 100.")
+    vmin, vmax = np.percentile(finite_values, [lower, upper])
+    if vmin == vmax:
+        # Use the full range if both percentiles coincide.
+        vmin, vmax = finite_values.min(), finite_values.max()
+    if vmin == vmax:
+        delta = abs(vmin) * 1e-6 if vmin else 1e-12
+        vmin = max(0.0, vmin - delta)
+        vmax += delta
+
+    return vmin, vmax
+
+
+# ============================================================
 # Plot one compartment
 # ============================================================
 
@@ -456,10 +501,11 @@ def plot_single_compartment(
     output_path,
     data_source,
     average_over_samples,
-    input_width
+    input_width,
+    color_range
 ):
     """
-    Plot one compartment.
+    Plot one compartment with the color range (vmin, vmax).
     """
     from matplotlib.ticker import FuncFormatter
 
@@ -493,28 +539,8 @@ def plot_single_compartment(
         input_width=input_width
     )
 
-    # ========================================================
-    # Color scale
-    # ========================================================
-
     is_relative = "Count (rel)" in df_map.columns
-    value_column = "Count (rel)" if is_relative else "Count"
-    values = df_map[value_column].to_numpy(dtype=float)
-    finite_values = values[np.isfinite(values)]
-    if not finite_values.size:
-        raise ValueError(f"No finite values for {compartment_name}.")
-
-    lower, upper = COLOR_PERCENTILES
-    if not 0 <= lower < upper <= 100:
-        raise ValueError("COLOR_PERCENTILES must satisfy 0 <= lower < upper <= 100.")
-    vmin, vmax = np.percentile(finite_values, [lower, upper])
-    if vmin == vmax:
-        # Use the full range if both percentiles coincide.
-        vmin, vmax = finite_values.min(), finite_values.max()
-    if vmin == vmax:
-        delta = abs(vmin) * 1e-6 if vmin else 1e-12
-        vmin = max(0.0, vmin - delta)
-        vmax += delta
+    vmin, vmax = color_range
 
     # ========================================================
     # Filename and title
@@ -580,11 +606,7 @@ def plot_single_compartment(
 
         dpi=300,
 
-        outercolor=[
-            205 / 255,
-            238 / 255,
-            251 / 255
-        ]
+        outercolor="white"
     )
 
     # ========================================================
@@ -598,6 +620,10 @@ def plot_single_compartment(
         cbar = getattr(ax, "_colorbar", None)
         if (cbar is None and ax.get_label() != "<colorbar>"
                 and "outline" not in ax.spines):
+            # Thin district borders, so that districts with the lightest color stay visible.
+            for districts in ax.collections:
+                districts.set_edgecolor(FRAME)
+                districts.set_linewidth(0.15)
             continue
         if cbar is not None and cbar.orientation != "vertical":
             continue
@@ -693,11 +719,14 @@ def plot_compartments(
             [0, 1, 2, 3, 4, 5, 6, 7]
 
     sample_number:
-        Human-readable sample number.
+        Human-readable sample number or a list of
+        sample numbers.
 
         IMPORTANT:
             sample_number=1 -> first sample
             sample_number=2 -> second sample
+            sample_number=[1, 2] -> one map per sample,
+                with one color scale per compartment
 
         This parameter is ignored if
         average_over_samples=True.
@@ -841,20 +870,29 @@ def plot_compartments(
     # Validate sample number
     # ========================================================
 
+    # One map per sample number, or one map of the mean
+    sample_numbers = (
+        [None]
+        if average_over_samples
+        else list(np.atleast_1d(sample_number))
+    )
+
     if not average_over_samples:
 
-        # User-facing sample numbers START AT 1
-        if not (
-            1
-            <= sample_number
-            <= data_real.shape[0]
-        ):
-            raise IndexError(
-                f"sample_number={sample_number} "
-                f"is invalid. "
-                f"Valid sample numbers are "
-                f"1-{data_real.shape[0]}."
-            )
+        for number in sample_numbers:
+
+            # User-facing sample numbers START AT 1
+            if not (
+                1
+                <= number
+                <= data_real.shape[0]
+            ):
+                raise IndexError(
+                    f"sample_number={number} "
+                    f"is invalid. "
+                    f"Valid sample numbers are "
+                    f"1-{data_real.shape[0]}."
+                )
 
     input_width = inputs.shape[1]
 
@@ -882,72 +920,76 @@ def plot_compartments(
             ]
         )
 
-        if average_over_samples:
-
-            print(
-                f"Plotting "
-                f"{compartment_name} "
-                f"({compartment_abbr}), "
-                f"age groups {age_groups}, "
-                f"Day {display_day}, "
-                f"averaged over all "
-                f"{data_real.shape[0]} samples."
-            )
-
-        else:
-
-            print(
-                f"Plotting "
-                f"{compartment_name} "
-                f"({compartment_abbr}), "
-                f"age groups {age_groups}, "
-                f"Day {display_day}, "
-                f"Sample {sample_number}."
-            )
-
         # ----------------------------------------------------
-        # Extract compartment values
+        # Values of all requested samples
         # ----------------------------------------------------
 
-        values = extract_compartment(
-            data=data_real,
-            day_idx=day_idx,
-            age_groups=age_groups,
-            compartment_idx=compartment_idx,
-            sample_number=sample_number,
-            average_over_samples=average_over_samples
-        )
+        maps = []
+
+        for number in sample_numbers:
+
+            values = extract_compartment(
+                data=data_real,
+                day_idx=day_idx,
+                age_groups=age_groups,
+                compartment_idx=compartment_idx,
+                sample_number=number,
+                average_over_samples=average_over_samples
+            )
+
+            # Select the quantity shown on the map.
+            if RELATIVE:
+                df_map = scale_relative(
+                    values=values,
+                    county_ids=county_ids,
+                    population=population,
+                    age_groups=age_groups
+                )
+            else:
+                # Values have already been back-transformed and summed over ages.
+                df_map = pd.DataFrame({"ID_County": county_ids, "Count": values})
+
+            maps.append(df_map)
 
         # ----------------------------------------------------
-        # Select the quantity shown on the map.
-        # --------------------------------------------------------
+        # One color range for all samples
+        # ----------------------------------------------------
 
-        if RELATIVE:
-            df_map = scale_relative(
-                values=values,
-                county_ids=county_ids,
-                population=population,
-                age_groups=age_groups
-            )
-        else:
-            # Values have already been back-transformed and summed over ages.
-            df_map = pd.DataFrame({"ID_County": county_ids, "Count": values})
+        color_range = get_color_range(maps)
 
         # ----------------------------------------------------
         # Plot
         # ----------------------------------------------------
 
-        plot_single_compartment(
-            df_map=df_map,
-            compartment_idx=compartment_idx,
-            age_groups=age_groups,
-            sample_number=sample_number,
-            day_idx=day_idx,
-            output_path=output_path,
-            data_source=data_source,
-            average_over_samples=average_over_samples,
-            input_width=input_width
-        )
+        for number, df_map in zip(sample_numbers, maps):
+
+            sample_text = (
+                f"averaged over all {data_real.shape[0]} samples"
+                if average_over_samples
+                else f"Sample {number}"
+            )
+
+            print(
+                f"Plotting "
+                f"{compartment_name} "
+                f"({compartment_abbr}), "
+                f"age groups {age_groups}, "
+                f"Day {display_day}, "
+                f"{sample_text}."
+            )
+
+            plot_single_compartment(
+                df_map=df_map,
+                compartment_idx=compartment_idx,
+                age_groups=age_groups,
+                sample_number=number,
+                day_idx=day_idx,
+                output_path=output_path,
+                data_source=data_source,
+                average_over_samples=average_over_samples,
+                input_width=input_width,
+                color_range=color_range
+            )
 
 
 # ============================================================
@@ -977,14 +1019,14 @@ def plot_compartments(
 # Example 2:
 # All 8 compartments,
 # all age groups,
-# second sample,
+# first and second sample with one color scale per compartment,
 # first INPUT day
 # ------------------------------------------------------------
 
 plot_compartments(
     age_groups=[0, 1, 2, 3, 4, 5],
     compartments=[0, 1, 2, 3, 4, 5, 6, 7],
-    sample_number=1,
+    sample_number=[1, 2],
     day_idx=0,
     data_source="inputs",
     average_over_samples=False

@@ -372,27 +372,12 @@ def plot_map(data: pd.DataFrame,
     if len(data_columns) > 1:
         height_ratios = height_ratios + [
             0.0 for i in range(len(data_columns)-1)]
-    # gs = GridSpec(
-    #     len(data_columns) + 2, len(data_columns) + 2, figure=fig, wspace=0.1,
-    #     width_ratios=[0.05, 0.05] + [1 for i in range(len(data_columns))],
-    #     height_ratios=height_ratios)
-
+    # Columns: colorbar, gap, maps.
     gs = GridSpec(
-        len(data_columns) + 2,
-        len(data_columns) + 2,
-        figure=fig,
-        wspace=0.05,
+        len(data_columns) + 2, len(data_columns) + 2, figure=fig, wspace=0.05,
+        width_ratios=[0.035, 0.18] + [1 for i in range(len(data_columns))],
+        height_ratios=height_ratios)
 
-        # colorbar | Abstand | Karte
-        width_ratios=[
-            0.035,
-            0.18
-        ] + [
-            1 for i in range(len(data_columns))
-        ],
-
-        height_ratios=height_ratios
-    )
     # Use top row for title.
     tax = fig.add_subplot(gs[0, :])
     tax.set_axis_off()

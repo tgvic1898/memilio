@@ -9,8 +9,8 @@ if [ -n "$1" ]; then
     source "$1/bin/activate" || exit 1
 fi
 
-for nb in mobility_matrices_new.ipynb mobility_matrices.ipynb \
-          mem_sim_final.ipynb \
+for nb in mobility_matrices.ipynb \
+          mem_sim.ipynb \
           architectures_Baseline.ipynb architectures_ARMA.ipynb architectures_WaveNet.ipynb \
           architectures_STAEformer.ipynb architectures_modified_STAEformer.ipynb \
           architectures_comparison.ipynb

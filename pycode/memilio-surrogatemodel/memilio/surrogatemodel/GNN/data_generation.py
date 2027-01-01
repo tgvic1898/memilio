@@ -259,13 +259,14 @@ def _initialize_compartments_for_node(
     :param model: Model instance for the specific node.
     :param factors: Compartment factors obtained from get_compartment_factors.
     :param num_groups: Number of age groups.
-    :param within_group_variation: Whether to apply additional random scaling per age group.
+    :param within_group_variation: Whether to apply additional random scaling. A separate factor is
+        drawn for every node, age group and compartment.
     """
 
     def _variation():
         return random.uniform(0.1, 1.0) if within_group_variation else 1.0
 
-    for age_idx in range():
+    for age_idx in range(num_groups):
         age_group = AgeGroup(age_idx)
         total_population = model.populations.get_group_total_AgeGroup(
             age_group)
@@ -339,7 +340,7 @@ def _apply_dampings_to_model(model, damping_days, damping_factors, num_groups):
 
 def run_secir_groups_simulation(
         days, damping_days, damping_factors, graph, within_group_variation,
-        num_groups=DEFAULT_NUM_AGE_GROUPS):
+        num_groups=DEFAULT_NUM_AGE_GROUPS, *, initial_state=None):
     """Runs a multi-region ODE SECIR simulation with age groups and NPIs.
 
     Performs the following steps:
@@ -370,14 +371,27 @@ def run_secir_groups_simulation(
     damped_matrices = []
     damping_coefficients = []
 
-    factors = get_compartment_factors()
+    # Optional replay from the saved day-zero state, in persons, in tensor order.
+    if initial_state is None:
+        factors = get_compartment_factors()
+    else:
+        initial_state = np.asarray(initial_state, dtype=float)
+        if initial_state.shape != (graph.num_nodes, 8*num_groups) or not np.isfinite(initial_state).all():
+            raise ValueError("Invalid initial state")
+        states = ("Susceptible", "Exposed", "InfectedNoSymptoms", "InfectedSymptoms",
+                  "InfectedSevere", "InfectedCritical", "Recovered", "Dead")
 
     for node_idx in range(graph.num_nodes):
         model = graph.get_node(node_idx).property
 
-        # Initialize compartment populations
-        _initialize_compartments_for_node(
-            model, factors, num_groups, within_group_variation)
+        if initial_state is None:
+            _initialize_compartments_for_node(model, factors, num_groups, within_group_variation)
+        else:
+            # Leave confirmed compartments at their original graph initialization.
+            for age in range(num_groups):
+                for c, name in enumerate(states):
+                    key = (AgeGroup(age), Index_InfectionState(getattr(InfectionState, name)))
+                    model.populations[key] = float(initial_state[node_idx, 8*age+c])
 
         # Apply dampings/NPIs
         if damping_days:
@@ -442,7 +456,8 @@ def generate_data(num_runs, data_dir, output_path, input_width, label_width,
                   damping_method="classic", max_number_damping=3,
                   mobility_file="commuter_mobility.txt",
                   num_groups=DEFAULT_NUM_AGE_GROUPS,
-                  within_group_variation=True, sample=1, mobility_sigma=0.15):
+                  within_group_variation=True, sample=1, mobility_sigma=0.15,
+                  seed=None):
     """Generates training dataset for GNN surrogate model.
 
     Runs num_runs-ODE SECIR simulations with random initial conditions, damping patterns, and perturbed mobility
@@ -467,6 +482,7 @@ def generate_data(num_runs, data_dir, output_path, input_width, label_width,
     :param within_group_variation: Whether to apply random variation per spatial unit/age group when initializing compartments.
     :param sample: Number of consecutive simulation runs that share one perturbed mobility matrix.
     :param mobility_sigma: Standard deviation of the relative perturbation of the mobility matrix.
+    :param seed: Seed of the random numbers of Python and NumPy. With None, the dataset cannot be reproduced.
     :returns: Dictionary with keys: "inputs" ([num_runs, input_width, num_nodes, features]), 
               "labels" ([num_runs, label_width, num_nodes, features]), 
               "contact_matrix" (List of damped contact matrices), "damping_days" (List of damping day arrays), 
@@ -474,6 +490,12 @@ def generate_data(num_runs, data_dir, output_path, input_width, label_width,
 
     """
     set_log_level(mio.LogLevel.Error)
+
+    # The damping days and the initial conditions are drawn with random, the damping
+    # factors and the mobility matrices with numpy.random. Both need the seed.
+    if seed is not None:
+        random.seed(seed)
+        np.random.seed(seed)
 
     # Calculate total simulation days
     total_days = label_width + input_width - 1
@@ -611,10 +633,8 @@ def main():
     Example configuration for generating GNN training data.
 
     """
-    # Set random seed for reproducibility
-    random.seed(10)
-
     # Configuration
+    seed = 10  # Seed of all random numbers
     data_dir = os.path.join(os.getcwd(), 'data')
     output_path = os.path.join(os.getcwd(), 'generated_datasets')
 
@@ -659,7 +679,8 @@ def main():
             damping_method="active",
             max_number_damping=max_dampings,
             sample=5,
-            mobility_sigma=0.15
+            mobility_sigma=0.15,
+            seed=seed
         )
 
     print(f"\n{'='*70}")

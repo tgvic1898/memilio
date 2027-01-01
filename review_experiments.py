@@ -17,7 +17,7 @@ from utilities.normalization import normalize_inputs, denormalize_labels
 from utilities.plot_style import use_thesis_style
 
 OUT = Path("results/review")
-VARIANTS = ("no_npi", "no_mobility", "no_mask", "daily", "embedding", "growth")
+VARIANTS = ("no_npi", "no_mobility", "no_mask", "daily", "growth")
 
 
 def contact_levels(days, rates, start=5, horizon=90):
@@ -48,15 +48,10 @@ def configure(env, variant):
             levels = contact_levels(days, rates, env["T_IN"], env["HORIZON"])
             return torch.cat((x, levels[:, None, None].expand(*x.shape[:3], -1)), -1)
         env["append_npi_features"] = append
-    elif variant == "embedding":
-        from architectures.staeformer_npi_embedding import STAEformer
     elif variant != "growth":
         raise ValueError(variant)
     torch.manual_seed(env["TRAIN_SEED"])
     model = STAEformer(**cfg).to(env["device"])
-    if variant == "embedding":
-        idx = env["train_idx"]
-        model.fit_npi_normalizer(env["damping_days"][idx], env["damping_rates"][idx])
     env["model"] = model
 
 
