@@ -1,0 +1,82 @@
+{
+  "model": "GCN",
+  "run": "gcn_90days",
+  "model_config": {
+    "in_channels": 354,
+    "hidden_dim": 512,
+    "horizon": 90,
+    "out_features": 48,
+    "dropout": 0.1
+  },
+  "model_inputs": {
+    "secir": "5 input days x 48 features, z-scored",
+    "npi": "d_i, Phi(d_i), r_i (i = 1, 2, 3), not normalized",
+    "mobility": "fixed binary adjacency from W (symmetrized, with self-loops), same for all samples"
+  },
+  "settings": {
+    "seed": 42,
+    "q": 5,
+    "train_ratio": 0.8,
+    "val_ratio": 0.1,
+    "batch_size": 10,
+    "max_epochs": 300,
+    "learning_rate": 0.001,
+    "adam_betas": [
+      0.9,
+      0.999
+    ],
+    "adam_eps": 1e-08,
+    "weight_decay": 0.001,
+    "lr_factor": 0.5,
+    "lr_patience": 8,
+    "lr_threshold": 0.0001,
+    "min_lr": 1e-05,
+    "early_stopping_patience": 20
+  },
+  "samples": {
+    "train": 800,
+    "val": 100,
+    "test": 100
+  },
+  "mobility_matrices": {
+    "train": 160,
+    "val": 20,
+    "test": 20
+  },
+  "parameters": 2660576,
+  "trainable_parameters": 2660576,
+  "parameters_with_gradient": 2660576,
+  "training": {
+    "best_epoch": 298,
+    "epochs_run": 300,
+    "best_validation_loss_normalized": 0.35106917917728425,
+    "training_time_s": 1629.3033505238127,
+    "mean_epoch_time_s": 5.429738574294994,
+    "peak_training_memory_mib": 2070.2099609375
+  },
+  "test": {
+    "mae_normalized": 0.34532004296779634,
+    "mae": 1416.9658368545663,
+    "mse": 86933535.6261307,
+    "mape_percent": 47.84067475588451,
+    "relative_l2_percent": 53.51664963359964,
+    "mape_included_percent": 100.0
+  },
+  "runtime": {
+    "inference_time_ms": {
+      "mean": 1.788349736792346,
+      "median": 1.7627985216677189,
+      "std": 0.09434175335647736
+    },
+    "peak_inference_memory_mib": 207.580078125,
+    "mechanistic_time_s": 20.563,
+    "speed_up": 11498.3101889693
+  },
+  "weights": "/localdata1/gare_ti/memilio_new/architectures_trained_weights/best_gcn_90days.pth",
+  "normalization_stats": "/localdata1/gare_ti/memilio_new/architectures_trained_weights/normalization_stats_gcn_90days.npz",
+  "versions": {
+    "python": "3.12.3",
+    "torch": "2.14.1+cu130",
+    "cuda": "13.0"
+  }
+}

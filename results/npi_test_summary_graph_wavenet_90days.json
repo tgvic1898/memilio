@@ -1,0 +1,32 @@
+{
+  "model": "Graph WaveNet",
+  "run": "graph_wavenet_90days",
+  "test_mae_normalized": 0.15381373465061188,
+  "npi_shift": -1,
+  "npis_used": 265,
+  "kink_correlation": 0.13253474594274703,
+  "kink_amplitude_ratio": 0.048001008257509845,
+  "kink_mae_percent": 2.800971806308,
+  "kink_same_sign_share": 0.5320754716981132,
+  "timing_exact_share": 0.16981132075471697,
+  "timing_within_1_day_share": 0.5169811320754717,
+  "cf_samples": 85,
+  "cf_mean_abs_change_before_percent": 0.0,
+  "cf_mean_change_after_percent": 0.0,
+  "cf_share_larger_after": 0.0,
+  "response_w_h_days": [
+    7,
+    7
+  ],
+  "response_events": 171,
+  "response_events_total": 300,
+  "response_events_left_out": 0,
+  "response_mae_1e-3_per_day": 37.171887381161255,
+  "response_nmae": 0.780053899185122,
+  "response_slope": 0.22327762702616374,
+  "response_pearson": 0.5125047572195783,
+  "response_sign_agreement": 0.6608187134502924,
+  "check_sign_opposite_dc": 1.0,
+  "check_corr_R_dc": -0.9215832924780821,
+  "model_corr_R_dc": -0.22260654659025356
+}
