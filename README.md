@@ -4,7 +4,7 @@ Code of the master's thesis by Timur Gareev, University of Cologne, in cooperati
 Aerospace Center (DLR).
 
 Evaluating many scenarios with a spatially resolved epidemiological model is computationally expensive.
-This project trains neural networks as fast surrogates for the ODE-based SECIR metapopulation model of
+This project trains neural networks as fast surrogates for the ODE-based metapopulation model of
 [MEmilio](https://github.com/SciCompMod/memilio), which couples the 400 German districts through
 commuter mobility. A surrogate model receives the first 5 days of a simulation and predicts the
 following 90 days in one forward pass, for 8 compartments and 6 age groups in every district.
