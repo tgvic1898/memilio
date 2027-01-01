@@ -1,8 +1,0 @@
-[  
-    {
-        "python_generation_module_path": "/localdata1/gare_ti/memilio/pycode/memilio-generation/../memilio-generation",
-        "skbuild_path_to_database": "/localdata1/gare_ti/memilio/pycode/build/memilio-generation",
-        "libclang_library_path": "LIBCLANG_PATH-NOTFOUND"   
-    }
-
-]
