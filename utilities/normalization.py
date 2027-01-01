@@ -1,5 +1,5 @@
 """
-Normalization of the log-transformed SECIR data (thesis, section 5.2).
+Normalization of the log-transformed SECIR data (thesis, section "Normalization").
 
 The inputs X [N, T_in, N_D, n_C] and the labels Y [N, T_out, N_D, n_C] are stored
 as log1p values in the dataset. Here they are standardized separately for each day

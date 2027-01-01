@@ -1,6 +1,6 @@
 """Common graph utilities.
 
-IMPORTANT: W[i, j] is the commuter flow FROM county i TO county j.
+IMPORTANT: W is the (filtered) mobility matrix. 
 All node orders in X, Y, and W must be identical.
 """
 

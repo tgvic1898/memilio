@@ -1,10 +1,8 @@
-"""STAEformer-style daily SECIR forecasting model (Liu et al., 2023).
+"""STAEformer baseline for forecasting epidemic states sec. 4: "STAEFormer".
 
-Keeps sequential temporal attention -> spatial attention, learnable
-spatio-temporal adaptive embeddings, and the original mixed projection.
-Time-of-day and weekday embeddings are removed because the SECIR input
-contains daily epidemiological features only (no calendar covariates).
-No mobility matrix is used by this original-style attention baseline.
+The model uses the observed epidemic states and a learned adaptive embedding.
+NPI parameters, mobility matrices and calendar features are omitted.
+Dependency: torch.
 """
 
 import torch
@@ -12,11 +10,16 @@ from torch import nn
 
 
 class AttentionBlock(nn.Module):
-    """One post-norm Transformer block using multi-head self-attention."""
+    """One temporal or spatial Transformer layer with post-normalization."""
 
     def __init__(self, d_model, num_heads, feedforward_dim, dropout):
         super().__init__()
-        self.attention = nn.MultiheadAttention(d_model, num_heads, dropout=dropout, batch_first=True)
+        self.attention = nn.MultiheadAttention(
+            embed_dim=d_model,
+            num_heads=num_heads,
+            dropout=dropout,
+            batch_first=True,
+        )
         self.dropout_attn = nn.Dropout(dropout)
         self.norm1 = nn.LayerNorm(d_model)
         self.ff = nn.Sequential(
@@ -28,15 +31,21 @@ class AttentionBlock(nn.Module):
         self.norm2 = nn.LayerNorm(d_model)
 
     def forward(self, x):
-        z, _ = self.attention(x, x, x, need_weights=False)
+        # Eqs. sec. 4.: normalize after each residual addition.
+        z, _ = self.attention(
+            x, x, x,
+            need_weights=False,
+        )
         x = self.norm1(x + self.dropout_attn(z))
         return self.norm2(x + self.dropout_ff(self.ff(x)))
 
 
 class STAEformer(nn.Module):
-    """x: (B,5,N,48) -> (B,horizon,N,48), without explicit W.
+    """Two temporal layers, two spatial layers and a node-wise linear layer.
 
-    This version is suitable as a no-graph-prior comparison model.
+    Defaults match sec.4. "STAEFormer" and the corresponding TAble for the 90-day run. Each district
+    contributes 48 compartment values on each of five input days.
+    All temporal layers precede the spatial layers fig. sec. 4. "STAEFormer".
     """
 
     def __init__(
@@ -44,7 +53,7 @@ class STAEformer(nn.Module):
         num_nodes=400,
         input_dim=48,
         input_steps=5,
-        horizon=30,
+        horizon=90,
         input_embedding_dim=32,
         adaptive_embedding_dim=32,
         num_heads=4,
@@ -53,15 +62,35 @@ class STAEformer(nn.Module):
         dropout=0.1,
     ):
         super().__init__()
+        if min(
+            num_nodes, input_dim, input_steps, horizon, input_embedding_dim,
+            adaptive_embedding_dim, num_heads, num_layers, feedforward_dim,
+        ) < 1:
+            raise ValueError("Model dimensions and layer counts must be positive")
+        if not 0 <= dropout <= 1:
+            raise ValueError("Dropout must be between 0 and 1")
+
+        # Eq. sec.4. : 32 + 32 = 64 channels, or 16 per attention head.
         d_model = input_embedding_dim + adaptive_embedding_dim
-        if d_model % num_heads != 0:
-            raise ValueError("Total model embedding dimension must be divisible by num_heads")
-        self.num_nodes, self.input_steps, self.horizon = num_nodes, input_steps, horizon
+        if d_model % num_heads:
+            raise ValueError("The model dimension must be divisible by the number of heads")
+
+        self.num_nodes = num_nodes
+        self.input_steps = input_steps
+        self.horizon = horizon
         self.input_dim = input_dim
+        self.d_model = d_model
+
+        # Eq. sec. 4.: project the epidemic states at each day and district.
         self.input_proj = nn.Linear(input_dim, input_embedding_dim)
-        self.adaptive_embedding = nn.Parameter(torch.empty(input_steps, num_nodes, adaptive_embedding_dim))
+
+        # Eq. sec. 4.: each day-district pair has a vector shared across samples.
+        self.adaptive_embedding = nn.Parameter(
+            torch.empty(input_steps, num_nodes, adaptive_embedding_dim)
+        )
         nn.init.xavier_uniform_(self.adaptive_embedding)
 
+        # Each temporal and spatial layer has its own trainable parameters.
         self.temporal_blocks = nn.ModuleList([
             AttentionBlock(d_model, num_heads, feedforward_dim, dropout)
             for _ in range(num_layers)
@@ -70,30 +99,64 @@ class STAEformer(nn.Module):
             AttentionBlock(d_model, num_heads, feedforward_dim, dropout)
             for _ in range(num_layers)
         ])
+
+        # Eq. sec. 4 "STAEFormer": map 5 * 64 features to 90 * 48 values per district.
         self.output_proj = nn.Linear(input_steps * d_model, horizon * input_dim)
 
     def forward(self, x):
-        if x.ndim != 4 or x.shape[1:] != (self.input_steps, self.num_nodes, self.input_dim):
-            raise ValueError(f"x must have shape (B,{self.input_steps},{self.num_nodes},{self.input_dim})")
-        B, T, N, _ = x.shape
-        emb = self.adaptive_embedding.unsqueeze(0).expand(B, -1, -1, -1)
-        z = torch.cat((self.input_proj(x), emb), dim=-1)
-        d = z.size(-1)
+        """Map [B,T_in,N,48] to [B,T_out,N,48] or omit the batch axis."""
+        single = x.ndim == 3
+        if single:
+            x = x.unsqueeze(0)
+        expected = (self.input_steps, self.num_nodes, self.input_dim)
+        if x.ndim != 4 or tuple(x.shape[1:]) != expected:
+            raise ValueError(
+                f"Expected x with trailing dimensions {expected} and an optional "
+                f"batch axis, got {tuple(x.shape)}"
+            )
 
-        # Temporal attention: separately for each county.
+        B, T, N, _ = x.shape
+        d = self.d_model
+
+        # Eq. sec. 4 "STAEFormer": concatenate the feature and adaptive embeddings.
+        E_f = self.input_proj(x)
+        E_a = self.adaptive_embedding.unsqueeze(0).expand(B, -1, -1, -1)
+        z = torch.cat((E_f, E_a), dim=-1)
+
+        # Eqs. seq. 4 "STAEFormer": each district attends to all input days.
         z = z.transpose(1, 2).reshape(B * N, T, d)
         for layer in self.temporal_blocks:
             z = layer(z)
         z = z.reshape(B, N, T, d).transpose(1, 2).contiguous()
 
-        # Spatial attention: all 400 counties can attend to each other.
+        # Eqs. sec. 4 "STAEFormer": attend over all districts on each input day.
         z = z.reshape(B * T, N, d)
         for layer in self.spatial_blocks:
             z = layer(z)
         z = z.reshape(B, T, N, d)
 
-        # Direct multi-horizon projection, identical in principle to the
-        # STAEformer "use_mixed_proj" output head.
+        # Eqs. sec. 4 "STAEFormer": flatten the input days per district and
+        # predict all future epidemic states in one forward pass.
         z = z.transpose(1, 2).contiguous().reshape(B, N, T * d)
-        out = self.output_proj(z).reshape(B, N, self.horizon, self.input_dim)
-        return out.transpose(1, 2).contiguous()
+        y = self.output_proj(z).reshape(B, N, self.horizon, self.input_dim)
+        y = y.transpose(1, 2).contiguous()
+        return y[0] if single else y
+
+
+if __name__ == "__main__":
+    torch.manual_seed(42)
+    for horizon in (30, 60, 90):
+        model = STAEformer(num_nodes=12, horizon=horizon)
+        x = torch.randn(2, 5, 12, 48)
+        y = model(x)
+        assert model.d_model == 64 and y.shape == (2, horizon, 12, 48)
+        y.square().mean().backward()
+        assert all(param.grad is not None for param in model.parameters())
+
+    model = STAEformer().eval()
+    with torch.no_grad():
+        x = torch.randn(1, 5, 400, 48)
+        y = model(x)
+        assert y.shape == (1, 90, 400, 48)
+        torch.testing.assert_close(y[0], model(x[0]))
+    print("Output shapes and gradients verified.")

@@ -265,7 +265,7 @@ def _initialize_compartments_for_node(
     def _variation():
         return random.uniform(0.1, 1.0) if within_group_variation else 1.0
 
-    for age_idx in range(num_groups):
+    for age_idx in range():
         age_group = AgeGroup(age_idx)
         total_population = model.populations.get_group_total_AgeGroup(
             age_group)
@@ -433,7 +433,7 @@ def generate_mobility_matrix(W, sigma):
     """
     epsilon = np.random.normal(loc=0.0, scale=sigma, size=W.shape)
     epsilon = np.clip(epsilon, -0.3, 0.3)
-
+    np.fill_diagonal(W,0)
     return (1.0 + epsilon) * W
 
 

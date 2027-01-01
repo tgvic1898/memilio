@@ -1,35 +1,40 @@
 """
-Evaluation of the test predictions, identical for the dummy estimator and all architectures.
+Evaluation of the test predictions, identical for the naive baselines and all architectures.
 
-The functions are taken unchanged from the evaluation of the dummy estimator in
-mem_sim_final.ipynb. Only make_day_table() at the end is new. It computes the metrics per
-forecast day from the same error sums as metrics_overall().
+mem_sim_final.ipynb evaluates the naive baselines with these functions, the architecture
+notebooks evaluate the trained models. The tables per age group and compartment, district,
+forecast day and sample are computed from the same error sums as the overall metrics.
 
 All functions expect arrays of shape [samples, forecast days, districts, 48] on the
 log1p scale and evaluate them on the original population scale (expm1).
+The colours of the figures come from utilities/plot_style.py.
 """
 
 import json
-from pathlib import Path
 
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 from IPython.display import display
+from matplotlib.ticker import FuncFormatter, LogLocator, NullFormatter
+
+from .plot_style import (
+    BLUE, GREY, HEATMAP, INK, LIGHT_BLUE, MODEL_STYLES, PRINT_STYLE, TEAL, TEXT_WIDTH,
+    compartment_label, series_style, short_number,
+)
+
 
 # =============================================================================
-# Scalar error measures (cell 'Evaluation functions')
-# (mem_sim_final.ipynb, cell 24, unchanged)
+# Scalar error measures
 # =============================================================================
-# Evaluation functions:
 def relative_l2_error(y_true, y_pred):
     numerator = np.linalg.norm(y_true - y_pred)
     denominator = np.linalg.norm(y_true)
-    
-    return (numerator / denominator)*100
-    
 
-def mape(y_true,y_pred, threshold = 0):
+    return (numerator / denominator) * 100
+
+
+def mape(y_true, y_pred, threshold=0):
     """
     Calculate MAPE for true values above the threshold.
     y_true: true_labels
@@ -38,8 +43,8 @@ def mape(y_true,y_pred, threshold = 0):
     """
     mask = y_true > threshold
     val = np.mean(
-    np.abs(y_pred[mask]-y_true[mask])
-    / y_true[mask]
+        np.abs(y_pred[mask] - y_true[mask])
+        / y_true[mask]
     ) * 100
     return val
 
@@ -64,7 +69,6 @@ def mae(y_true, y_pred):
 
 # =============================================================================
 # Error sums, overall, group and district tables
-# (mem_sim_final.ipynb, cell 27, unchanged)
 # =============================================================================
 # Each age group contains eight compartments.
 AGE_GROUPS = ["0–4", "5–14", "15–34", "35–59", "60–79", "80+"]
@@ -186,7 +190,7 @@ def make_group_table(results):
             for metric in METRICS:
                 key = SUM_KEYS[metric]
 
-                # MAPE uses only valid targets; MAE and MSE use all targets.
+                # MAPE uses only valid targets, MAE and MSE use all targets.
                 denominator = group["valid"][a, c] if metric == "MAPE" else n * h * d
                 factor = 100 if metric == "MAPE" else 1
 
@@ -202,6 +206,28 @@ def make_group_table(results):
             rows.append(row)
 
     return pd.DataFrame(rows)
+
+
+def make_compartment_table(results):
+    # Calculate metrics for each compartment over all age groups. The last row covers all compartments.
+    n, h, d, _ = results["shape"]
+    sums = {k: v.sum(axis=(0, 1)) for k, v in results["district"].items()}
+    sums = {k: np.append(v, v.sum()) for k, v in sums.items()}
+    entries = n * h * d * len(AGE_GROUPS) * np.array([1] * len(COMPARTMENTS) + [len(COMPARTMENTS)])
+    table = pd.DataFrame({"compartment": COMPARTMENTS + ["All"]})
+
+    for metric in METRICS:
+        key = SUM_KEYS[metric]
+
+        # MAPE uses only valid targets, MAE and MSE use all targets.
+        denominator = sums["valid"] if metric == "MAPE" else entries
+        factor = 100 if metric == "MAPE" else 1
+        table[METRIC_COLUMNS[metric]] = factor * safe_divide(sums[key], denominator)
+
+        # Share of the total error sum attributed to this compartment.
+        table[f"{metric}_contribution (%)"] = 100 * safe_divide(sums[key], sums[key][-1])
+
+    return table
 
 
 def district_matrices(results, district_idx):
@@ -224,7 +250,15 @@ def district_matrices(results, district_idx):
 
 
 def load_district_labels(population_json, names_csv, n_districts, tensor_ids=None):
-    """Match county IDs to names without changing the order of the tensor axis."""
+    """Match county IDs to names without changing the order of the tensor axis.
+
+    The district axis of the tensors has the order of the rows of population_json.
+    MEmilio reads the county IDs from this file in this order (get_node_ids in
+    cpp/memilio/io/epi_data.cpp) and creates one node per ID (set_nodes in
+    cpp/memilio/mobility/graph.h). The results are returned in the order of the nodes, and
+    set_edges in the same file uses the row and the column of the mobility matrix as
+    indices of the nodes. Pass tensor_ids only if a tensor has another order.
+    """
 
     # Read county IDs and format them as five-digit strings.
     with open(population_json, encoding="utf-8-sig") as f:
@@ -235,10 +269,9 @@ def load_district_labels(population_json, names_csv, n_districts, tensor_ids=Non
     if len(set(json_ids)) != len(json_ids):
         raise ValueError("Duplicate county IDs in the population JSON.")
 
-    # Use the supplied tensor order or assume the JSON order matches it.
     if tensor_ids is None:
         ids = json_ids
-        print("Assumption: the tensor district axis follows the population JSON order.")
+        print("District axis: order of the population file, in which MEmilio creates the nodes.")
     else:
         ids = [str(int(value)).zfill(5) for value in tensor_ids]
         if len(set(ids)) != len(ids) or set(ids) != set(json_ids):
@@ -294,48 +327,49 @@ def make_district_table(results, district_labels):
 
 # =============================================================================
 # Heatmaps and trajectories of age groups and compartments
-# (mem_sim_final.ipynb, cell 30, unchanged)
 # =============================================================================
-def plot_matrix(ax, matrix, title):
+def plot_matrix(ax, matrix, title, vmax=None, number_format=".2g", fontsize=8, colorbar=True,
+                symbols=False):
+    """Draw a heatmap [age group, compartment] with the value in every cell.
+
+    number_format: format specification such as ".1f" or a function of the value.
+    symbols: label the compartments with the symbols of the thesis instead of their names.
+    """
     # Mask invalid values before displaying the heatmap.
     values = np.asarray(matrix, dtype=float)
 
     image = ax.imshow(
         np.ma.masked_invalid(values),
-        cmap="YlOrRd",
+        cmap=HEATMAP,
         aspect="auto",
-        vmin=0
+        vmin=0,
+        vmax=vmax
     )
 
     # Label the columns and rows.
     ax.set_xticks(
         range(len(COMPARTMENTS)),
-        COMPARTMENTS,
-        rotation=35,
-        ha="right"
+        [compartment_label(name, symbols) for name in COMPARTMENTS]
     )
     ax.set_yticks(range(len(AGE_GROUPS)), AGE_GROUPS)
+    ax.tick_params(length=0)
+    ax.spines[:].set_visible(False)
 
     ax.set_xlabel("Compartment")
     ax.set_ylabel("Age group")
     ax.set_title(title)
-
-    # Determine the maximum value for choosing the text color.
-    vmax = np.nanmax(values) if np.isfinite(values).any() else 0
 
     for a in range(len(AGE_GROUPS)):
         for c in range(len(COMPARTMENTS)):
             value = values[a, c]
 
             # Display finite values and mark invalid values with a dash.
-            label = f"{value:.2g}" if np.isfinite(value) else "–"
-
-            # Use white text on cells with high values.
-            color = (
-                "white"
-                if np.isfinite(value) and vmax > 0 and value > 0.6 * vmax
-                else "black"
-            )
+            if not np.isfinite(value):
+                label = "–"
+            elif callable(number_format):
+                label = number_format(value)
+            else:
+                label = f"{value:{number_format}}"
 
             ax.text(
                 c,
@@ -343,11 +377,13 @@ def plot_matrix(ax, matrix, title):
                 label,
                 ha="center",
                 va="center",
-                color=color,
-                fontsize=8
+                color="black",
+                fontsize=fontsize
             )
 
-    ax.figure.colorbar(image, ax=ax, fraction=0.046, pad=0.03)
+    if colorbar:
+        ax.figure.colorbar(image, ax=ax, fraction=0.046, pad=0.03).outline.set_visible(False)
+    return image
 
 
 def group_heatmap_specs():
@@ -356,6 +392,28 @@ def group_heatmap_specs():
         (f"{m}_contribution (%)", f"{m} contribution (%)")
         for m in METRICS
     ]
+
+
+def group_matrix(group_table, column):
+    """Values of one column of the group table as matrix [age group, compartment]."""
+    matrix = group_table.pivot(
+        index="age_group",
+        columns="compartment",
+        values=column
+    )
+
+    # Keep the predefined order of age groups and compartments.
+    return matrix.reindex(index=AGE_GROUPS, columns=COMPARTMENTS)
+
+
+def plot_group_heatmap(group_table, column="MAPE (%)", number_format=".1f"):
+    """One heatmap in the size of the thesis, by default the MAPE."""
+    with plt.rc_context(PRINT_STYLE):
+        fig, ax = plt.subplots(figsize=(4.8, 2.7), constrained_layout=True)
+        plot_matrix(ax, group_matrix(group_table, column), column,
+                    number_format=number_format, fontsize=8, symbols=True)
+        plt.show()
+    return fig
 
 
 def plot_six_group_heatmaps(group_table):
@@ -368,26 +426,14 @@ def plot_six_group_heatmaps(group_table):
     )
 
     for ax, (column, label) in zip(axes.flat, group_heatmap_specs()):
-        # Arrange values by age group and compartment.
-        matrix = group_table.pivot(
-            index="age_group",
-            columns="compartment",
-            values=column
-        )
+        plot_matrix(ax, group_matrix(group_table, column), label)
 
-        # Keep the predefined order of age groups and compartments.
-        matrix = matrix.reindex(index=AGE_GROUPS, columns=COMPARTMENTS)
-
-        plot_matrix(ax, matrix, label)
-
-    fig.suptitle("Errors by age group and compartment", fontsize=16)
     plt.show()
 
 
 def draw_trajectory_pair(ax, truth, prediction, title):
     # Create one x-axis value for each forecast day.
     days = np.arange(1, truth.shape[1] + 1)
-    colors = plt.get_cmap("tab10")
 
     # Check whether all displayed predictions are exactly identical.
     # At least two trajectories are needed for the comparison.
@@ -397,14 +443,14 @@ def draw_trajectory_pair(ax, truth, prediction, title):
     )
 
     for sample_idx in range(truth.shape[0]):
-        color = colors(sample_idx % 10)
+        style = series_style(sample_idx)
 
         # Plot each test trajectory.
         ax.plot(
             days,
             truth[sample_idx],
-            color=color,
-            label=f"Test {sample_idx + 1}"
+            label=f"Test {sample_idx + 1}",
+            **style
         )
 
         # Plot individual predictions if they are not all identical.
@@ -413,25 +459,25 @@ def draw_trajectory_pair(ax, truth, prediction, title):
                 days,
                 prediction[sample_idx],
                 "--",
-                color=color,
+                color=style["color"],
                 label=f"Prediction {sample_idx + 1}"
             )
 
-    # Plot identical predictions once as a magenta dashed line.
+    # Plot identical predictions once as a thick dashed line.
     if same_prediction:
         ax.plot(
             days,
             prediction[0],
             "--",
-            color="magenta",
-            linewidth=2,
+            color=TEAL,
+            linewidth=3,
             label="Mean prediction"
         )
 
     ax.set_title(title)
     ax.set_xlabel("Forecast day")
     ax.set_ylabel("Population")
-    ax.grid(alpha=0.3)
+    ax.grid(True)
 
 
 def finish_trajectory_figure(fig, axes, title):
@@ -454,16 +500,13 @@ def finish_trajectory_figure(fig, axes, title):
             list(legend_entries.values()),
             list(legend_entries.keys()),
             loc="lower center",
-            bbox_to_anchor=(0.5, 0.01),
-            ncol=min(5, len(legend_entries)),
-            fontsize=8,
-            frameon=False
+            bbox_to_anchor=(0.5, 0.0),
+            ncol=6 if len(legend_entries) <= 6 else 5
         )
 
-    fig.suptitle(title, fontsize=14)
 
-    # Leave space for the title and the legend.
-    fig.tight_layout(rect=(0, 0.12, 1, 0.90))
+    # Leave space for the title and the two rows of the legend.
+    fig.tight_layout(rect=(0, 0.6 / fig.get_figheight(), 1, 1))
     plt.show()
 
 
@@ -501,7 +544,7 @@ def plot_top2_each_heatmap(results, group_table, n_plot=5):
 
             title = (
                 f"{label} rank {rank}: "
-                f"{row['compartment']} / {row['age_group']}\n"
+                f"{compartment_label(row['compartment'])} / {row['age_group']}\n"
                 f"Value: {row[column]:.4g}"
             )
 
@@ -540,7 +583,7 @@ def plot_top5_contribution_over_time(results, group_table, top_k=5):
 
         fig, ax = plt.subplots(figsize=(10, 5))
 
-        for _, row in top.iterrows():
+        for series, (_, row) in enumerate(top.iterrows()):
             a = AGE_GROUPS.index(row["age_group"])
             c = COMPARTMENTS.index(row["compartment"])
 
@@ -559,13 +602,14 @@ def plot_top5_contribution_over_time(results, group_table, top_k=5):
             ax.plot(
                 np.arange(1, horizon + 1),
                 values,
-                label=f"{row['age_group']}, {row['compartment']}"
+                label=f"{row['age_group']}, {compartment_label(row['compartment'])}",
+                **series_style(series)
             )
 
         ax.set_title(f"Daily {metric}: top {len(top)} groups by contribution")
         ax.set_xlabel("Forecast day")
         ax.set_ylabel("MAPE (%)" if metric == "MAPE" else metric)
-        ax.grid(alpha=0.3)
+        ax.grid(True)
 
         if len(top):
             ax.legend()
@@ -580,7 +624,6 @@ def plot_top5_contribution_over_time(results, group_table, top_k=5):
 
 # =============================================================================
 # Districts with the largest errors
-# (mem_sim_final.ipynb, cell 31, unchanged)
 # =============================================================================
 def plot_top10_districts(district_table, top_k=10):
     """Rank each metric over samples, days, ages and compartments."""
@@ -600,10 +643,11 @@ def plot_top10_districts(district_table, top_k=10):
         labels = [f"{row['district']} (AGS {row['AGS']})" for _, row in top.iterrows()]
 
         # Reverse the order so that the highest value appears at the top.
-        ax.barh(labels[::-1], top[column].to_numpy()[::-1], color="tab:blue")
+        ax.barh(labels[::-1], top[column].to_numpy()[::-1],
+                color=LIGHT_BLUE, edgecolor=INK, linewidth=0.75)
         ax.set_xlabel(column)
         ax.set_title(f"Top {len(top)} districts by {column}: all ages and compartments")
-        ax.grid(axis="x", alpha=0.3)
+        ax.grid(axis="x")
         fig.tight_layout()
         plt.show()
 
@@ -657,7 +701,6 @@ def plot_selected_district_heatmaps(results, selected):
             + " | ".join(info["ranks"])
         )
 
-        fig.suptitle(title, fontsize=14)
         plt.show()
 
 
@@ -687,7 +730,7 @@ def plot_selected_district_compartments(Y_test, Y_pred_log, selected, n_plot=5):
             prediction = np.expm1(pred_log).sum(axis=-1)
 
             # Plot the true and predicted trajectories.
-            draw_trajectory_pair(axes.flat[c], truth, prediction, comp)
+            draw_trajectory_pair(axes.flat[c], truth, prediction, compartment_label(comp))
 
         title = (
             f"{info['district']} – AGS {info['AGS']} – index {idx}\n"
@@ -731,7 +774,7 @@ def plot_worst_district_groups(results, Y_test, Y_pred_log, selected, n_plot=5):
 
             suffix = "%" if metric == "MAPE" else ""
             title = (
-                f"{metric} rank 1: {COMPARTMENTS[c]} / {AGE_GROUPS[a]}\n"
+                f"{metric} rank 1: {compartment_label(COMPARTMENTS[c])} / {AGE_GROUPS[a]}\n"
                 f"Value: {matrix[a, c]:.4g}{suffix}"
             )
 
@@ -759,8 +802,19 @@ def plot_worst_district_groups(results, Y_test, Y_pred_log, selected, n_plot=5):
 
 # =============================================================================
 # Trajectories of the first test samples
-# (mem_sim_final.ipynb, cell 32, unchanged)
 # =============================================================================
+COMPARTMENT_NAMES = [
+    "Susceptible", "Exposed", "Infected without symptoms", "Infected with symptoms",
+    "Severe", "Critical", "Recovered", "Deceased",
+]
+
+
+def compartment_titles(symbols=False):
+    """Titles of the figures per compartment, e.g. "E: Exposed"."""
+    return [f"{compartment_label(short, symbols)}: {name}"
+            for short, name in zip(COMPARTMENTS, COMPARTMENT_NAMES)]
+
+
 def plot_compartment_trajectories(Y_test, Y_pred_log, n_plot=5):
     """
     Plot test and predicted trajectories for each compartment.
@@ -811,21 +865,9 @@ def plot_compartment_trajectories(Y_test, Y_pred_log, n_plot=5):
     Y_test_original = np.expm1(Y_test[:n_plot])
     Y_pred_original = np.expm1(Y_pred_log[:n_plot])
 
-    compartment_names = [
-        "S: Susceptible",
-        "E: Exposed",
-        "I_NS: Infected without symptoms",
-        "I_Sy: Infected with symptoms",
-        "I_Sev: Severe",
-        "I_Cr: Critical",
-        "R: Recovered",
-        "D: Deceased",
-    ]
-
     forecast_days = np.arange(1, Y_test.shape[1] + 1)
-    colors = plt.get_cmap("tab10")
 
-    for compartment_idx, compartment_name in enumerate(compartment_names):
+    for compartment_idx, compartment_name in enumerate(compartment_titles()):
 
         # Select the compartment in each of the six age groups
         idx = [compartment_idx + 8 * age for age in range(6)]
@@ -849,16 +891,16 @@ def plot_compartment_trajectories(Y_test, Y_pred_log, n_plot=5):
         plt.figure(figsize=(10, 6))
 
         for i in range(n_plot):
-            color = colors(i % 10)
+            style = series_style(i)
 
             # Plot the test trajectory
             plt.plot(
                 forecast_days,
                 true_data[i],
-                color=color,
                 linestyle="-",
                 linewidth=2,
                 label=f"Test trajectory {i + 1}",
+                **style,
             )
 
             # Plot individual predictions if they are different
@@ -866,7 +908,7 @@ def plot_compartment_trajectories(Y_test, Y_pred_log, n_plot=5):
                 plt.plot(
                     forecast_days,
                     pred_data[i],
-                    color=color,
+                    color=style["color"],
                     linestyle="--",
                     linewidth=2,
                     label=f"Prediction {i + 1}",
@@ -877,24 +919,23 @@ def plot_compartment_trajectories(Y_test, Y_pred_log, n_plot=5):
             plt.plot(
                 forecast_days,
                 pred_data[0],
-                color="magenta",
+                color=TEAL,
                 linestyle="--",
-                linewidth=2.5,
+                linewidth=3,
                 label="Mean prediction",
             )
 
         plt.title(compartment_name)
         plt.xlabel("Forecast day")
         plt.ylabel("Population")
-        plt.grid(True, alpha=0.3)
-        plt.legend(ncol=2, fontsize=9)
+        plt.grid(True)
+        plt.legend(ncol=2)
         plt.tight_layout()
         plt.show()
 
 
 # =============================================================================
 # Mean prediction and test-set quantiles
-# (mem_sim_final.ipynb, cell 44, unchanged)
 # =============================================================================
 def aggregate_secir_trajectories(Y_log, batch_size=25):
     """Sum log1p SECIR values over districts and age groups per sample."""
@@ -1008,21 +1049,12 @@ def plot_mean_prediction_and_test_quantiles(
     # Calculate the mean prediction across test samples
     mean_prediction = prediction_totals.mean(axis=0)
 
-    compartment_names = [
-        "S: Susceptible",
-        "E: Exposed",
-        "I_NS: Infected without symptoms",
-        "I_Sy: Infected with symptoms",
-        "I_Sev: Severe",
-        "I_Cr: Critical",
-        "R: Recovered",
-        "D: Deceased",
-    ]
-
     forecast_days = np.arange(
         1,
         Y_test.shape[1] + 1,
     )
+
+    titles = compartment_titles()
 
     fig, axes = plt.subplots(
         2,
@@ -1037,7 +1069,7 @@ def plot_mean_prediction_and_test_quantiles(
         ax.plot(
             forecast_days,
             mean_prediction[:, compartment],
-            color="tab:blue",
+            color=BLUE,
             linewidth=2.2,
             label="Mean prediction",
         )
@@ -1046,7 +1078,7 @@ def plot_mean_prediction_and_test_quantiles(
         ax.plot(
             forecast_days,
             test_q25[:, compartment],
-            color="dimgray",
+            color=GREY,
             linestyle="--",
             linewidth=1.3,
             label="25th percentile (test)",
@@ -1056,7 +1088,7 @@ def plot_mean_prediction_and_test_quantiles(
         ax.plot(
             forecast_days,
             test_q75[:, compartment],
-            color="dimgray",
+            color=GREY,
             linestyle=":",
             linewidth=1.7,
             label="75th percentile (test)",
@@ -1067,15 +1099,15 @@ def plot_mean_prediction_and_test_quantiles(
             forecast_days,
             test_q25[:, compartment],
             test_q75[:, compartment],
-            color="tab:blue",
-            alpha=0.15,
+            color=LIGHT_BLUE,
+            linewidth=0,
             label="Middle 50% of test values",
         )
 
-        ax.set_title(compartment_names[compartment])
+        ax.set_title(titles[compartment])
         ax.set_xlabel("Forecast day")
         ax.set_ylabel("Population")
-        ax.grid(True, alpha=0.3)
+        ax.grid(True)
 
     handles, labels = axes.flat[0].get_legend_handles_labels()
 
@@ -1084,13 +1116,8 @@ def plot_mean_prediction_and_test_quantiles(
         labels,
         loc="lower center",
         ncol=4,
-        frameon=False,
     )
 
-    fig.suptitle(
-        "Mean prediction and test-set quantiles",
-        fontsize=16,
-    )
 
     fig.tight_layout(rect=(0, 0.07, 1, 0.95))
     plt.show()
@@ -1105,7 +1132,7 @@ def plot_mean_prediction_and_test_quantiles(
 
 
 # =============================================================================
-# Metrics per forecast day (new, same error sums as metrics_overall)
+# Metrics per forecast day and per sample (same error sums as metrics_overall)
 # =============================================================================
 def make_day_table(results):
     """Calculate metrics for each forecast day across all samples, districts, and features."""
@@ -1120,4 +1147,70 @@ def make_day_table(results):
         "MSE": sums["squared"] / (n * d * f),
         "MAPE (%)": 100 * safe_divide(sums["percentage"], sums["valid"]),
         "MAPE included (%)": 100 * sums["valid"] / (n * d * f),
+    })
+
+
+def plot_day_errors(day_tables):
+    """Plot the MAPE and the MAE per forecast day in the size of the thesis.
+
+    day_tables: {label: make_day_table(results)}. One model is drawn as a solid line on a
+    linear axis. Several models get their fixed line styles from MODEL_STYLES, a legend and
+    a logarithmic axis, because their errors differ by more than one order of magnitude.
+    """
+    several = len(day_tables) > 1
+
+    with plt.rc_context(PRINT_STYLE):
+        fig, axes = plt.subplots(1, 2, figsize=(TEXT_WIDTH, 2.6))
+
+        for ax, column in zip(axes, ("MAPE (%)", "MAE")):
+            for label, table in day_tables.items():
+                style = MODEL_STYLES.get(label, {"color": BLUE, "linestyle": "-"})
+                if not several:
+                    style = {"color": style["color"], "linestyle": "-"}
+                ax.plot(table["forecast_day"], table[column], linewidth=1.4, label=label, **style)
+
+            ax.set_xlabel("Forecast day")
+            ax.set_ylabel(column)
+            ax.set_xlim(1, max(table["forecast_day"].max() for table in day_tables.values()))
+            if several:
+                ax.set_yscale("log")
+                low, high = ax.get_ylim()
+                ax.yaxis.set_major_locator(LogLocator(subs=(1, 2, 5) if high < 100 * low else (1,)))
+                ax.yaxis.set_minor_formatter(NullFormatter())
+                ax.yaxis.set_major_formatter(FuncFormatter(short_number))
+            else:
+                ax.set_ylim(bottom=0)
+                ax.set_title(label)
+            ax.grid(True)
+
+        rows = 0
+        if several:
+            handles, labels = axes[0].get_legend_handles_labels()
+            rows = -(-len(labels) // 3)
+            fig.legend(handles, labels, loc="upper center", ncol=min(3, len(labels)), handlelength=2.6)
+        fig.tight_layout(rect=(0, 0, 1, 1 - 0.18 * rows / fig.get_figheight()))
+        plt.show()
+    return fig
+
+
+def make_sample_table(results, sample_idx, matrix_id_per_sample):
+    """Calculate metrics for each test sample across all days, districts, and features.
+
+    sample_idx: indices of the test samples in the dataset (test_idx of the split).
+    matrix_id_per_sample: mobility matrix of every sample of the dataset. Samples with the
+    same matrix form a group in the paired comparison (utilities/model_comparison.py).
+    """
+    n, h, d, f = results["shape"]
+    sample_idx = np.asarray(sample_idx)
+    if sample_idx.shape != (n,):
+        raise ValueError("sample_idx must contain one index per evaluated sample.")
+
+    sums = {k: v.sum(axis=(1, 2, 3)) for k, v in results["sample"].items()}
+
+    return pd.DataFrame({
+        "sample": sample_idx,
+        "matrix_id": np.asarray(matrix_id_per_sample)[sample_idx],
+        "MAE": sums["absolute"] / (h * d * f),
+        "MSE": sums["squared"] / (h * d * f),
+        "MAPE (%)": 100 * safe_divide(sums["percentage"], sums["valid"]),
     })

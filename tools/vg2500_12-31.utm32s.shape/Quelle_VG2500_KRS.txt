@@ -1,0 +1,10 @@
+VG2500 – Kreise (KRS), Stand 31.12.2021, ETRS89 / UTM 32N (EPSG:25832)
+© BKG (2026) dl-de/by-2-0
+https://www.bkg.bund.de
+https://www.govdata.de/dl-de/by-2-0
+Datenquellen: https://sgx.geodatenzentrum.de/web_public/gdz/datenquellen/datenquellen_vg_nuts.pdf
+Produkt: https://gdz.bkg.bund.de/index.php/default/verwaltungsgebiete-1-2-500-000-stand-31-12-vg2500-12-31.html
+
+Auswahl der Kreisebene aus dem Datensatz. Geometrien und Attribute sind unverändert.
+Die fünf Dateien VG2500_KRS.* und aktualitaet.txt stimmen mit folgendem Projektstand überein:
+https://github.com/SciCompMod/memilio/tree/0fe89bedd676b8887704341edb5b4a3ef6ea3673/tools/vg2500_12-31.utm32s.shape

@@ -293,12 +293,10 @@ docs/source/cppapi
 example_results/
 
 
-/rest/
-/generated_data_mobility_3
+/architectures_trained_weights/
 /data/Germany/
+/generated_data_mobility_3/
+/rest/
 /results/
+/results_old/
 /results_sec53/cache/*.npy
-/*ipynb
-/*txt 
-
-
