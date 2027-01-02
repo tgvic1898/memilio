@@ -1,0 +1,90 @@
+{
+  "model": "STAEformer",
+  "run": "staeformer_90days_seed44",
+  "model_config": {
+    "num_nodes": 400,
+    "input_dim": 48,
+    "input_steps": 5,
+    "horizon": 90,
+    "input_embedding_dim": 32,
+    "adaptive_embedding_dim": 32,
+    "num_heads": 4,
+    "num_layers": 2,
+    "feedforward_dim": 256,
+    "dropout": 0.1
+  },
+  "model_inputs": {
+    "secir": "5 input days x 48 features, z-scored",
+    "npi": "none",
+    "mobility": "none (only the adaptive embedding E_a)"
+  },
+  "settings": {
+    "seed": 42,
+    "train_seed": 44,
+    "cv_fold": null,
+    "train_matrices": null,
+    "q": 5,
+    "train_ratio": 0.8,
+    "val_ratio": 0.1,
+    "batch_size": 10,
+    "max_epochs": 300,
+    "learning_rate": 0.001,
+    "adam_betas": [
+      0.9,
+      0.999
+    ],
+    "adam_eps": 1e-08,
+    "weight_decay": 0.001,
+    "lr_factor": 0.5,
+    "lr_patience": 8,
+    "lr_threshold": 0.0001,
+    "min_lr": 1e-05,
+    "early_stopping_patience": 20
+  },
+  "samples": {
+    "train": 800,
+    "val": 100,
+    "test": 100
+  },
+  "mobility_matrices": {
+    "train": 160,
+    "val": 20,
+    "test": 20
+  },
+  "parameters": 1652224,
+  "trainable_parameters": 1652224,
+  "parameters_with_gradient": 1652224,
+  "training": {
+    "best_epoch": 55,
+    "epochs_run": 75,
+    "best_validation_loss_normalized": 0.14580757915973663,
+    "training_time_s": 334.1459074751474,
+    "mean_epoch_time_s": 4.454396114641179,
+    "peak_training_memory_mib": 713.80224609375
+  },
+  "test": {
+    "mae_normalized": 0.1510157361626625,
+    "mae": 359.1607420663755,
+    "mse": 4119197.0600850964,
+    "mape_percent": 22.06568624780924,
+    "relative_l2_percent": 11.649345607761093,
+    "mape_included_percent": 100.0
+  },
+  "runtime": {
+    "inference_time_ms": {
+      "mean": 1.3574636774137616,
+      "median": 1.3531235745176673,
+      "std": 0.013114313660838608
+    },
+    "peak_inference_memory_mib": 36.85205078125,
+    "mechanistic_time_s": 20.5906,
+    "speed_up": 15168.43532729302
+  },
+  "weights": "/localdata1/gare_ti/memilio_new/architectures_trained_weights/best_staeformer_90days_seed44.pth",
+  "normalization_stats": "/localdata1/gare_ti/memilio_new/architectures_trained_weights/normalization_stats_staeformer_90days_seed44.npz",
+  "versions": {
+    "python": "3.12.3",
+    "torch": "2.14.1+cu130",
+    "cuda": "13.0"
+  }
+}

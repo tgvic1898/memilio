@@ -1,0 +1,13 @@
+\begin{tabular}{lrrrrrr}
+\toprule
+ & & \multicolumn{2}{c}{Training} & \multicolumn{2}{c}{Evaluation} & \\
+\cmidrule(lr){3-4} \cmidrule(lr){5-6}
+Model & Epochs & Time (min) & Memory (MiB) & Time (ms) & Memory (MiB) & Speed-up \\
+\midrule
+GCN & 300/300 & 27.0 & 2070 & 1.734 $\pm$ 0.050 & 208 & 11,876 \\
+ARMAConv & 300/300 & 55.3 & 2192 & 5.664 $\pm$ 0.070 & 226 & 3,635 \\
+Graph WaveNet & 121/141 & 9.9 & \textbf{538} & 3.253 $\pm$ 0.019 & 38 & 6,331 \\
+STAEformer & 47/67 & \textbf{4.9} & 714 & \textbf{1.438} $\pm$ 0.025 & \textbf{37} & \textbf{14,320} \\
+Mod. STAEformer & 294/300 & 25.9 & 1271 & 2.689 $\pm$ 0.020 & 48 & 7,658 \\
+\bottomrule
+\end{tabular}

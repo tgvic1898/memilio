@@ -23,6 +23,9 @@
   },
   "settings": {
     "seed": 42,
+    "train_seed": 42,
+    "cv_fold": null,
+    "train_matrices": null,
     "q": 5,
     "train_ratio": 0.8,
     "val_ratio": 0.1,
@@ -58,8 +61,8 @@
     "best_epoch": 294,
     "epochs_run": 300,
     "best_validation_loss_normalized": 0.027687744237482548,
-    "training_time_s": 1542.1259062010795,
-    "mean_epoch_time_s": 5.139401062719213,
+    "training_time_s": 1556.2292432279792,
+    "mean_epoch_time_s": 5.186090558844929,
     "peak_training_memory_mib": 1271.0673828125
   },
   "test": {
@@ -72,13 +75,13 @@
   },
   "runtime": {
     "inference_time_ms": {
-      "mean": 2.623216318897903,
-      "median": 2.6194630190730095,
-      "std": 0.01372421654468907
+      "mean": 2.688939915969968,
+      "median": 2.6858506025746465,
+      "std": 0.01954690464941848
     },
     "peak_inference_memory_mib": 47.85791015625,
-    "mechanistic_time_s": 20.563,
-    "speed_up": 7838.8502891897115
+    "mechanistic_time_s": 20.5906,
+    "speed_up": 7657.515840242363
   },
   "weights": "/localdata1/gare_ti/memilio_new/architectures_trained_weights/best_staeformer_m_90days.pth",
   "normalization_stats": "/localdata1/gare_ti/memilio_new/architectures_trained_weights/normalization_stats_staeformer_m_90days.npz",

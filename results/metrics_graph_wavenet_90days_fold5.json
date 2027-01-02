@@ -1,0 +1,94 @@
+{
+  "model": "Graph WaveNet",
+  "run": "graph_wavenet_90days_fold5",
+  "model_config": {
+    "input_dim": 48,
+    "input_steps": 5,
+    "horizon": 90,
+    "residual_channels": 32,
+    "dilation_channels": 32,
+    "skip_channels": 128,
+    "end_channels": 256,
+    "blocks": 2,
+    "layers_per_block": 2,
+    "kernel_size": 2,
+    "gcn_order": 2,
+    "graph_mode": "both",
+    "adaptive_embedding_dim": 10,
+    "dropout": 0.1
+  },
+  "model_inputs": {
+    "secir": "5 input days x 48 features, z-scored",
+    "npi": "none",
+    "mobility": "fixed W through P_f and P_b, plus the learned adaptive adjacency matrix"
+  },
+  "settings": {
+    "seed": 42,
+    "train_seed": 42,
+    "cv_fold": 5,
+    "train_matrices": null,
+    "q": 5,
+    "train_ratio": 0.8,
+    "val_ratio": 0.1,
+    "batch_size": 10,
+    "max_epochs": 300,
+    "learning_rate": 0.001,
+    "adam_betas": [
+      0.9,
+      0.999
+    ],
+    "adam_eps": 1e-08,
+    "weight_decay": 0.001,
+    "lr_factor": 0.5,
+    "lr_patience": 8,
+    "lr_threshold": 0.0001,
+    "min_lr": 1e-05,
+    "early_stopping_patience": 20
+  },
+  "samples": {
+    "train": 720,
+    "val": 180,
+    "test": 100
+  },
+  "mobility_matrices": {
+    "train": 144,
+    "val": 36,
+    "test": 20
+  },
+  "parameters": 1215424,
+  "trainable_parameters": 1215424,
+  "parameters_with_gradient": 1208160,
+  "training": {
+    "best_epoch": 111,
+    "epochs_run": 131,
+    "best_validation_loss_normalized": 0.1730758407049709,
+    "training_time_s": 383.90364514803514,
+    "mean_epoch_time_s": 2.929761489106783,
+    "peak_training_memory_mib": 538.36474609375
+  },
+  "test": {
+    "mae_normalized": 0.15951759293675422,
+    "mae": 369.6012777403328,
+    "mse": 3390953.687706333,
+    "mape_percent": 21.311081928550067,
+    "relative_l2_percent": 10.569542142274848,
+    "mape_included_percent": 100.0
+  },
+  "runtime": {
+    "inference_time_ms": {
+      "mean": 3.1883012891436615,
+      "median": 3.181861829943955,
+      "std": 0.016067269516903095
+    },
+    "peak_inference_memory_mib": 37.52685546875,
+    "mechanistic_time_s": 20.5906,
+    "speed_up": 6458.172591816246
+  },
+  "weights": "/localdata1/gare_ti/memilio_new/architectures_trained_weights/best_graph_wavenet_90days_fold5.pth",
+  "normalization_stats": "/localdata1/gare_ti/memilio_new/architectures_trained_weights/normalization_stats_graph_wavenet_90days_fold5.npz",
+  "versions": {
+    "python": "3.12.3",
+    "torch": "2.14.1+cu130",
+    "cuda": "13.0"
+  }
+}

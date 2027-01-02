@@ -1,0 +1,16 @@
+\begin{tabular}{lrrrr}
+\toprule
+Model & MAE (normalized) & MAE & MSE & MAPE (\%) \\
+\midrule
+Naive baseline & 0.5629 & 1066.5 & $2.01 \cdot 10^{7}$ & 158.92 \\
+Arithmetic training mean & 0.6030 & 1069.3 & $1.92 \cdot 10^{7}$ & 329.65 \\
+Last input day & 2.0452 & 3728.2 & $2.18 \cdot 10^{8}$ & 11768.54 \\
+Mean of the input days & 2.1827 & 3912.2 & $2.40 \cdot 10^{8}$ & 12591.79 \\
+\midrule
+GCN & 0.3385 & 1387.2 & $8.83 \cdot 10^{7}$ & 46.40 \\
+ARMAConv & 0.0920 & 248.2 & $3.53 \cdot 10^{6}$ & 13.96 \\
+Graph WaveNet & 0.1514 & 349.3 & $3.07 \cdot 10^{6}$ & 20.85 \\
+STAEformer & 0.1494 & 345.2 & $4.11 \cdot 10^{6}$ & 21.74 \\
+Mod. STAEformer & \textbf{0.0288} & \textbf{66.5} & \boldmath\bfseries $2.45 \cdot 10^{5}$ & \textbf{4.22} \\
+\bottomrule
+\end{tabular}

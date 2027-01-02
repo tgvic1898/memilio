@@ -1,0 +1,16 @@
+\begin{tabular}{llrrlrl}
+\toprule
+Model A & Model B & A better & \multicolumn{2}{l}{Difference A $-$ B} & \multicolumn{2}{l}{Relative difference (\%)} \\
+\midrule
+Mod. STAEformer & ARMAConv & 100 of 100 & $-9.75$ & $[-10.68,\ -8.95]$ & $-69.8$ & $[-73.5,\ -65.7]$ \\
+Mod. STAEformer & Graph WaveNet & 100 of 100 & $-16.63$ & $[-21.17,\ -13.29]$ & $-79.8$ & $[-83.5,\ -74.6]$ \\
+Mod. STAEformer & STAEformer & 99 of 100 & $-17.53$ & $[-22.20,\ -13.75]$ & $-80.6$ & $[-83.9,\ -76.7]$ \\
+Mod. STAEformer & GCN & 100 of 100 & $-42.18$ & $[-46.78,\ -38.59]$ & $-90.9$ & $[-92.3,\ -89.2]$ \\
+ARMAConv & Graph WaveNet & 75 of 100 & $-6.88$ & $[-10.74,\ -3.94]$ & $-33.0$ & $[-42.2,\ -22.2]$ \\
+ARMAConv & STAEformer & 69 of 100 & $-7.78$ & $[-11.71,\ -4.54]$ & $-35.8$ & $[-44.1,\ -25.7]$ \\
+ARMAConv & GCN & 100 of 100 & $-32.43$ & $[-36.23,\ -29.43]$ & $-69.9$ & $[-71.5,\ -67.9]$ \\
+Graph WaveNet & STAEformer & 41 of 100 & $-0.90$ & $[-3.01,\ 0.84]$ & $-4.1$ & $[-12.6,\ 4.2]$ \\
+Graph WaveNet & GCN & 96 of 100 & $-25.55$ & $[-28.20,\ -22.89]$ & $-55.1$ & $[-60.9,\ -48.8]$ \\
+STAEformer & GCN & 95 of 100 & $-24.65$ & $[-27.26,\ -22.04]$ & $-53.1$ & $[-60.0,\ -46.6]$ \\
+\bottomrule
+\end{tabular}

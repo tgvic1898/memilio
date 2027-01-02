@@ -11,10 +11,13 @@
   "model_inputs": {
     "secir": "5 input days x 48 features, z-scored",
     "npi": "d_i, Phi(d_i), r_i (i = 1, 2, 3), not normalized",
-    "mobility": "fixed binary adjacency from W (directed, no self-loops), same for all samples"
+    "mobility": "fixed binary adjacency from W (symmetrized, without self-loops), same for all samples"
   },
   "settings": {
     "seed": 42,
+    "train_seed": 42,
+    "cv_fold": null,
+    "train_matrices": null,
     "q": 5,
     "train_ratio": 0.8,
     "val_ratio": 0.1,
@@ -47,30 +50,30 @@
   "trainable_parameters": 7562976,
   "parameters_with_gradient": 5727968,
   "training": {
-    "best_epoch": 299,
+    "best_epoch": 300,
     "epochs_run": 300,
-    "best_validation_loss_normalized": 0.0885869450867176,
-    "training_time_s": 2684.129754663212,
-    "mean_epoch_time_s": 8.945956237264909,
-    "peak_training_memory_mib": 1696.33740234375
+    "best_validation_loss_normalized": 0.08886144831776618,
+    "training_time_s": 3320.1925691629294,
+    "mean_epoch_time_s": 11.066205181851206,
+    "peak_training_memory_mib": 2192.3466796875
   },
   "test": {
-    "mae_normalized": 0.09061589017510414,
-    "mae": 234.64197537694278,
-    "mse": 2195939.914228359,
-    "mape_percent": 13.273905174541817,
-    "relative_l2_percent": 8.505610123500709,
+    "mae_normalized": 0.09202127903699875,
+    "mae": 248.21837929341524,
+    "mse": 3533356.9297759947,
+    "mape_percent": 13.96349897363655,
+    "relative_l2_percent": 10.78919396822605,
     "mape_included_percent": 100.0
   },
   "runtime": {
     "inference_time_ms": {
-      "mean": 4.470172307143609,
-      "median": 4.449465544894338,
-      "std": 0.05706848526993194
+      "mean": 5.663954722695053,
+      "median": 5.650895065627992,
+      "std": 0.07024428965129434
     },
-    "peak_inference_memory_mib": 179.79345703125,
-    "mechanistic_time_s": 20.563,
-    "speed_up": 4600.046393544845
+    "peak_inference_memory_mib": 226.4853515625,
+    "mechanistic_time_s": 20.5906,
+    "speed_up": 3635.3751059299557
   },
   "weights": "/localdata1/gare_ti/memilio_new/architectures_trained_weights/best_arma_90days.pth",
   "normalization_stats": "/localdata1/gare_ti/memilio_new/architectures_trained_weights/normalization_stats_arma_90days.npz",
